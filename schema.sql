@@ -1,0 +1,31 @@
+-- 1. Users Table (Identity & Access)
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY,
+  access_token TEXT UNIQUE NOT NULL,
+  account_type TEXT DEFAULT 'guest',
+  created_at_utc TEXT NOT NULL
+);
+
+-- 2. Claim Codes Table (One-Time Redemption Codes)
+CREATE TABLE IF NOT EXISTS claim_codes (
+  code TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  is_claimed INTEGER DEFAULT 0,
+  claimed_at_utc TEXT,
+  FOREIGN KEY (user_id) REFERENCES users(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_claim_codes_user ON claim_codes(user_id);
+
+-- 3. Pulls Ledger Table (Opened Items History)
+CREATE TABLE IF NOT EXISTS pulls (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  catalog_item_id TEXT NOT NULL,
+  rarity TEXT NOT NULL,
+  created_at_utc TEXT NOT NULL,
+  day_key TEXT NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_pulls_user_day ON pulls(user_id, day_key);

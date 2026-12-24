@@ -1,0 +1,14 @@
+name = "blindbox-api"
+main = "src/worker.js"
+compatibility_date = "2024-01-01"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = true
+
+# Bind your D1 database
+[[d1_databases]]
+binding = "DB"                     # This creates env.DB in your worker.js
+database_name = "blindbox-db"
+database_id = "bee8f11b-3658-4136-9fb5-b0e4b4eab1a7"

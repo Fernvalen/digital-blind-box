@@ -1,0 +1,37 @@
+# --- Node & Dependencies ---
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+package-lock.json.bak
+
+# --- Cloudflare Wrangler & Local D1 State ---
+.wrangler/
+state/
+tmp/
+.dev.vars
+.env
+.env.*
+
+# --- Python Environment (rembg / process_webps.py) ---
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+
+# --- Raw & Intermediate Asset Pipeline ---
+# Keep heavy unoptimized downloads & 3D/video source files out of Git
+raw/
+masters/
+processed/
+*.raw.mp4
+raw_*.mp4
+
+# --- OS & Editor Files ---
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.log

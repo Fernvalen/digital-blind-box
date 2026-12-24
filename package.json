@@ -1,0 +1,22 @@
+{
+  "name": "digital-blind-box",
+  "version": "1.0.0",
+  "description": "",
+  "main": "src/worker.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "dev": "wrangler dev",
+    "db:init": "wrangler d1 execute blindbox-db --local --file=./schema.sql",
+    "db:seed:users": "wrangler d1 execute blindbox-db --local --file=./seed_users.sql",
+    "db:reset": "wrangler d1 execute blindbox-db --local --command=\"DROP TABLE IF EXISTS pulls; DROP TABLE IF EXISTS claim_codes; DROP TABLE IF EXISTS users; DROP TABLE IF EXISTS claim_tokens;\" && npm run db:init && npm run db:seed:users",
+    "dev:fresh": "npm run db:init && npm run db:seed:users && npm run dev",
+    "deploy": "wrangler deploy"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "devDependencies": {
+    "wrangler": "^4.177.0"
+  }
+}

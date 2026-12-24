@@ -1,0 +1,29 @@
+{
+  "seriesId": "s1-celestial-snacks",
+  "items": [
+    {
+      "id": "zodiac_04_cancer_common",
+      "name": "Teacup Hermit Crab",
+      "rarity": "common",
+      "weight": 60,
+      "poster": "/assets/s1/zodiac_04_cancer_common.webp",
+      "media": "/assets/s1/zodiac_04_cancer_common.mp4"
+    },
+    {
+      "id": "zodiac_04_cancer_rare",
+      "name": "Teacup Hermit Crab (Jelly Water)",
+      "rarity": "rare",
+      "weight": 30,
+      "poster": "/assets/s1/zodiac_04_cancer_rare.webp",
+      "media": "/assets/s1/zodiac_04_cancer_rare.mp4"
+    },
+    {
+      "id": "zodiac_04_cancer_secret",
+      "name": "Teacup Hermit Crab (Cosmic Gold)",
+      "rarity": "secret",
+      "weight": 10,
+      "poster": "/assets/s1/zodiac_04_cancer_secret.webp",
+      "media": "/assets/s1/zodiac_04_cancer_secret.mp4"
+    }
+  ]
+}
