@@ -1,6 +1,6 @@
 # Digital Blind Box
 
-A web-based digital blind box application powered by **Cloudflare Workers**, **Cloudflare D1**, and static assets. Users open blind boxes with one-time claim codes (optionally scoped to a unique user access link `?u=<access_token>`), triggering a weighted CSPRNG roll and revealing collectible items with WebP posters and MP4 animations.
+A web-based digital blind box application (**Celestial Snack-Animals Series 1**) powered by **Cloudflare Workers**, **Cloudflare D1**, and static assets. Users open blind boxes with one-time claim codes (optionally scoped to a unique user access link `?u=<access_token>`), triggering a weighted CSPRNG roll with a 10-pull pity guarantee and revealing collectible zodiac figurines.
 
 ## Project Structure
 
@@ -9,12 +9,16 @@ A web-based digital blind box application powered by **Cloudflare Workers**, **C
 ├── public/                 # Static frontend & reveal media assets
 │   ├── assets/s1/          # Series 1 collectible posters (.webp) and animations (.mp4)
 │   ├── app.js              # Frontend logic
-│   ├── index.html          # Main entry page
-│   ├── styles.css          # Styling
+│   ├── favicon.svg         # Site icon
+│   ├── index.html          # Landing view & main collector app
+│   ├── landing.css         # Landing view styling
+│   ├── styles.css          # Main app & theme styling
 │   └── _headers            # Cloudflare asset response headers
+├── scripts/
+│   └── print-urls.mjs      # CLI helper to print user access URLs & claim codes from D1
 ├── src/
 │   ├── worker.js           # Cloudflare Worker API & static asset handler
-│   └── catalog.json        # Collectible series catalog & rarity weights
+│   └── catalog.json        # Collectible series catalog (36 items) & rarity weights
 ├── schema.sql              # D1 database schema (users, claim_codes, pulls)
 ├── seed_users.sql          # Sample users and one-time claim codes for local testing
 ├── wrangler.toml           # Cloudflare Workers & D1 binding configuration
@@ -51,7 +55,11 @@ A web-based digital blind box application powered by **Cloudflare Workers**, **C
 | `npm run db:init` | Apply `schema.sql` to local D1 (`blindbox-db`) |
 | `npm run db:seed:users` | Seed sample users and claim codes from `seed_users.sql` |
 | `npm run db:reset` | Drop all tables, re-run `db:init`, and re-seed `seed_users.sql` |
+| `npm run db:urls` | Print local user access URLs and claim code statuses |
+| `npm run db:urls:remote` | Print remote D1 user access URLs and claim code statuses |
 | `npm run deploy` | Deploy Worker and assets to Cloudflare (`wrangler deploy`) |
+
+`scripts/print-urls.mjs` also accepts `--unclaimed`, `--json`, `--csv`, and `--base-url=<url>` (or `BASE_URL` env var).
 
 ## Local Testing
 
@@ -59,9 +67,9 @@ A web-based digital blind box application powered by **Cloudflare Workers**, **C
 
 | User ID | Access Token (`?u=`) | Claim Codes |
 | :--- | :--- | :--- |
-| `usr_001` | `tok_alice_9f8a3b2c` | `BOX-USR1-001`, `BOX-USR1-002`, `BOX-USR1-003` |
-| `usr_002` | `tok_bob_1d4e7f8a` | `BOX-USR2-001`, `BOX-USR2-002`, `BOX-USR2-003` |
-| `usr_003` | `tok_charlie_5c2b9e1d` | `BOX-USR3-001`, `BOX-USR3-002`, `BOX-USR3-003` |
+| `usr_001` | `tok_alice_9f8a3b2c` | `BOX-ALIC-5B8C66`, `BOX-ALIC-9F2A14`, `BOX-ALIC-3D7E01` |
+| `usr_002` | `tok_bob_1d4e7f8a` | `BOX-BOB1-4A1C88`, `BOX-BOB1-7E3B29`, `BOX-BOB1-C09D52` |
+| `usr_003` | `tok_charlie_5c2b9e1d` | `BOX-CHAR-6F4E10`, `BOX-CHAR-2B8A77`, `BOX-CHAR-D15C93` |
 
 Example local URL:
 ```text
@@ -70,8 +78,9 @@ http://localhost:8787/?u=tok_alice_9f8a3b2c
 
 ## API Endpoints
 
+- `GET /api/bootstrap?u=<access_token>` — Returns series metadata (`seriesId`, `seriesName`, `pityThreshold`), full `catalog` from `src/catalog.json`, and—when a valid `?u=` token is provided—the `user` record, `pulls` history, and current `pityCount`.
 - `GET` / `HEAD` `*` — Serves static files from `public/` via `env.ASSETS`.
-- `POST /api/pull?u=<access_token>` — Validates a claim code (`{ "code": "BOX-USR1-001" }`), checks optional user token ownership, rolls an item from `src/catalog.json`, atomically marks the code as claimed, and records the pull in D1.
+- `POST /api/pull?u=<access_token>` — Validates a claim code (`{ "code": "BOX-ALIC-5B8C66" }`), checks optional user token ownership, rolls an item from `src/catalog.json` (guaranteeing a `rare` or `secret` pull after 9 consecutive `common` pulls), atomically marks the code as claimed, and records the pull (`is_new_unlock`) in D1.
 - `POST /api/client-error` — Logs client-side error telemetry and returns `204 No Content`.
 
 ## Deployment
