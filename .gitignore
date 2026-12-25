@@ -12,6 +12,10 @@ tmp/
 .dev.vars
 .env
 .env.*
+*.sqlite
+*.sqlite-*
+*.db
+dist/
 
 # --- Python Environment (rembg / process_webps.py) ---
 venv/
