@@ -9,6 +9,8 @@
     "db:init": "wrangler d1 execute blindbox-db --local --file=./schema.sql",
     "db:seed:users": "wrangler d1 execute blindbox-db --local --file=./seed_users.sql",
     "db:reset": "wrangler d1 execute blindbox-db --local --command=\"DROP TABLE IF EXISTS pulls; DROP TABLE IF EXISTS claim_codes; DROP TABLE IF EXISTS users; DROP TABLE IF EXISTS claim_tokens;\" && npm run db:init && npm run db:seed:users",
+    "db:urls": "node scripts/print-urls.mjs",
+    "db:urls:remote": "node scripts/print-urls.mjs --remote",
     "dev:fresh": "npm run db:init && npm run db:seed:users && npm run dev",
     "deploy": "wrangler deploy"
   },

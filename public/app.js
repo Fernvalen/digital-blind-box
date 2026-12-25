@@ -3,22 +3,57 @@ const urlParams = new URLSearchParams(window.location.search);
 const userAccessToken = urlParams.get('u');
 
 // DOM Elements
+const claimForm = document.getElementById('claim-form');
 const codeInput = document.getElementById('code-input');
 const claimBtn = document.getElementById('claim-btn');
-const statusDiv = document.getElementById('status');
+const statusDiv = document.getElementById('status-msg');
+const suspenseStage = document.getElementById('suspense-stage');
+const boxElement = document.getElementById('box-element');
+const tapHint = document.getElementById('tap-hint');
+const revealArea = document.getElementById('reveal-area');
+const mediaWrapper = document.getElementById('media-wrapper');
 const videoPlayer = document.getElementById('reveal-video');
 const revealImage = document.getElementById('reveal-image');
-const placeholder = document.getElementById('placeholder');
-const resultCard = document.getElementById('result-card');
 const itemName = document.getElementById('item-name');
 const itemRarity = document.getElementById('item-rarity');
+const resetBtn = document.getElementById('reset-btn');
+const ratesModal = document.getElementById('rates-modal');
+const ratesOpenBtn = document.getElementById('rates-open-btn');
+const ratesCloseBtn = document.getElementById('rates-close-btn');
+
+// Unboxing State
+let pendingItemData = null;
+let pendingClaimCode = '';
+let isUnboxing = false;
 
 // Event Listeners
-claimBtn.addEventListener('click', handleClaim);
+claimBtn.addEventListener('click', startClaimProcess);
+resetBtn.addEventListener('click', resetForm);
+suspenseStage.addEventListener('click', openBox);
+suspenseStage.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault();
+    openBox();
+  }
+});
+
+ratesOpenBtn.addEventListener('click', () => toggleRatesModal(true));
+ratesCloseBtn.addEventListener('click', () => toggleRatesModal(false));
+ratesModal.addEventListener('click', (event) => {
+  if (event.target === ratesModal) {
+    toggleRatesModal(false);
+  }
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && !ratesModal.classList.contains('hidden')) {
+    toggleRatesModal(false);
+  }
+});
+
 codeInput.addEventListener('input', handleCodeInput);
 codeInput.addEventListener('keydown', (event) => {
   if (event.key === 'Enter' && !claimBtn.disabled) {
-    handleClaim();
+    startClaimProcess();
     return;
   }
 
@@ -105,33 +140,27 @@ function showImageFallback(item) {
   if (item.poster) {
     revealImage.onerror = () => {
       revealImage.style.display = 'none';
-      placeholder.style.display = 'block';
     };
     revealImage.src = item.poster;
     revealImage.alt = item.name || 'Revealed figurine';
     revealImage.style.display = 'block';
   } else {
     revealImage.style.display = 'none';
-    placeholder.style.display = 'block';
   }
 }
 
-async function handleClaim() {
+async function startClaimProcess() {
   const code = formatClaimCode(codeInput.value, { trailingDash: false });
   codeInput.value = code;
+  setStatus('', '');
 
   if (!code) {
     setStatus('Please enter a claim code.', 'error');
     return;
   }
 
-  // Lock UI and reset any previous reveal state
   claimBtn.disabled = true;
-  resultCard.style.display = 'none';
-  videoPlayer.style.display = 'none';
-  revealImage.style.display = 'none';
-  placeholder.style.display = 'block';
-  setStatus('Unboxing your reward...', '');
+  claimBtn.textContent = 'Validating...';
 
   // Construct API endpoint URL with optional access_token query param
   let apiEndpoint = '/api/pull';
@@ -149,6 +178,7 @@ async function handleClaim() {
   } catch {
     setStatus('Unable to reach the server. Please check your connection and try again.', 'error');
     claimBtn.disabled = false;
+    claimBtn.textContent = 'Claim & Open';
     return;
   }
 
@@ -169,54 +199,165 @@ async function handleClaim() {
         response.status >= 500 ? 'Server error. Please try again later.' :
         'Failed to claim code.';
       setStatus(data.error || fallbackMessage, 'error');
+      claimBtn.disabled = false;
+      claimBtn.textContent = 'Claim & Open';
       return;
     }
 
     if (!data?.item) {
       setStatus('Unexpected server response. Please try again.', 'error');
+      claimBtn.disabled = false;
+      claimBtn.textContent = 'Claim & Open';
       return;
     }
 
-    // Display reveal details
-    setStatus('Unboxed successfully!', 'success');
+    // 1. Store item payload for reveal phase
+    pendingItemData = data.item;
+    pendingClaimCode = code;
 
-    // Hide box emoji placeholder and activate video (with silent image fallback)
-    placeholder.style.display = 'none';
-    if (data.item.media) {
-      videoPlayer.style.display = 'block';
-      videoPlayer.poster = data.item.poster || '';
-      videoPlayer.onerror = () => {
-        reportClientError({
-          type: 'media_load_error',
-          itemId: data.item.id,
-          media: data.item.media,
-          code
-        });
-        showImageFallback(data.item);
-      };
-      videoPlayer.src = data.item.media;
-      videoPlayer.load();
-      videoPlayer.play().catch(() => {
-        // Autoplay may be blocked by browser policy; poster remains visible
-      });
+    // 2. Preload video buffer in background while user taps the box
+    if (pendingItemData.poster) {
+      videoPlayer.poster = pendingItemData.poster;
     } else {
-      reportClientError({
-        type: 'media_missing',
-        itemId: data.item.id,
-        code
-      });
-      showImageFallback(data.item);
+      videoPlayer.removeAttribute('poster');
+    }
+    if (pendingItemData.media) {
+      videoPlayer.src = pendingItemData.media;
+      videoPlayer.load();
     }
 
-    // Update metadata card
-    itemName.textContent = data.item.name;
-    itemRarity.textContent = data.item.rarity;
-    itemRarity.className = `rarity-tag rarity-${data.item.rarity.toLowerCase()}`;
-    resultCard.style.display = 'block';
+    // 3. Swap form to sealed mystery box
+    claimForm.classList.add('hidden');
+    suspenseStage.classList.remove('hidden');
   } catch {
     setStatus('Something went wrong while processing the response. Please try again.', 'error');
-  } finally {
     claimBtn.disabled = false;
+    claimBtn.textContent = 'Claim & Open';
+  }
+}
+
+function openBox() {
+  if (isUnboxing || !pendingItemData) return;
+  isUnboxing = true;
+
+  // Trigger suspense shake
+  tapHint.textContent = 'Unboxing...';
+  boxElement.classList.add('shake');
+
+  // Burst box open after shake duration
+  setTimeout(() => {
+    boxElement.classList.remove('shake');
+    boxElement.classList.add('burst-open');
+
+    setTimeout(() => {
+      suspenseStage.classList.add('hidden');
+      renderRevealScreen(pendingItemData);
+    }, 450);
+  }, 1100);
+}
+
+function renderRevealScreen(item) {
+  itemName.textContent = item.name;
+
+  const rarity = (item.rarity || 'common').toLowerCase();
+  itemRarity.textContent = item.rarity;
+  itemRarity.className = `rarity-tag ${rarity}`;
+  mediaWrapper.className = 'media-container';
+
+  // Play preloaded video with silent image fallback
+  revealImage.style.display = 'none';
+  if (item.media) {
+    videoPlayer.style.display = 'block';
+    videoPlayer.poster = item.poster || '';
+    videoPlayer.onerror = () => {
+      reportClientError({
+        type: 'media_load_error',
+        itemId: item.id,
+        media: item.media,
+        code: pendingClaimCode
+      });
+      showImageFallback(item);
+    };
+    const playPromise = videoPlayer.play();
+    if (playPromise !== undefined) {
+      playPromise.catch(() => {
+        // Autoplay may be blocked by browser policy; poster remains visible
+      });
+    }
+  } else {
+    reportClientError({
+      type: 'media_missing',
+      itemId: item.id,
+      code: pendingClaimCode
+    });
+    showImageFallback(item);
+  }
+
+  // Trigger tier-matched celebrations & container glows
+  const hasConfetti = typeof confetti === 'function';
+  if (rarity === 'rare') {
+    mediaWrapper.classList.add('glow-rare');
+    if (hasConfetti) {
+      confetti({
+        particleCount: 50,
+        spread: 65,
+        origin: { y: 0.65 }
+      });
+    }
+  } else if (rarity === 'secret' || rarity === 'chase') {
+    mediaWrapper.classList.add('glow-secret');
+    if (hasConfetti) {
+      confetti({
+        particleCount: 120,
+        spread: 100,
+        origin: { y: 0.6 },
+        colors: ['#fbbf24', '#ec4899', '#8b5cf6', '#ffffff']
+      });
+    }
+  } else if (hasConfetti) {
+    confetti({
+      particleCount: 20,
+      spread: 40,
+      origin: { y: 0.7 }
+    });
+  }
+
+  revealArea.classList.remove('hidden');
+}
+
+function resetForm() {
+  isUnboxing = false;
+  pendingItemData = null;
+  pendingClaimCode = '';
+
+  boxElement.className = 'blind-box';
+  tapHint.textContent = 'Tap to open your box!';
+
+  claimBtn.disabled = false;
+  claimBtn.textContent = 'Claim & Open';
+
+  videoPlayer.pause();
+  videoPlayer.onerror = null;
+  videoPlayer.style.display = 'none';
+  videoPlayer.removeAttribute('src');
+  videoPlayer.removeAttribute('poster');
+  videoPlayer.load();
+
+  revealImage.style.display = 'none';
+  revealImage.removeAttribute('src');
+
+  codeInput.value = '';
+  setStatus('', '');
+  revealArea.classList.add('hidden');
+  claimForm.classList.remove('hidden');
+  codeInput.focus();
+}
+
+function toggleRatesModal(show) {
+  if (show) {
+    ratesModal.classList.remove('hidden');
+  } else {
+    ratesModal.classList.add('hidden');
   }
 }
 
