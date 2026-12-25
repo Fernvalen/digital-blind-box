@@ -12,16 +12,16 @@ INSERT INTO users (id, access_token, account_type, created_at_utc) VALUES
 -- 2. Insert 3 One-Time Claim Codes per user (9 total)
 INSERT INTO claim_codes (code, user_id, is_claimed) VALUES
   -- Alice's codes
-  ('BOX-USR1-001', 'usr_001', 0),
-  ('BOX-USR1-002', 'usr_001', 0),
-  ('BOX-USR1-003', 'usr_001', 0),
+  ('BOX-ALIC-5B8C66', 'usr_001', 0),
+  ('BOX-ALIC-9F2A14', 'usr_001', 0),
+  ('BOX-ALIC-3D7E01', 'usr_001', 0),
   
   -- Bob's codes
-  ('BOX-USR2-001', 'usr_002', 0),
-  ('BOX-USR2-002', 'usr_002', 0),
-  ('BOX-USR2-003', 'usr_002', 0),
+  ('BOX-BOB1-4A1C88', 'usr_002', 0),
+  ('BOX-BOB1-7E3B29', 'usr_002', 0),
+  ('BOX-BOB1-C09D52', 'usr_002', 0),
 
   -- Charlie's codes
-  ('BOX-USR3-001', 'usr_003', 0),
-  ('BOX-USR3-002', 'usr_003', 0),
-  ('BOX-USR3-003', 'usr_003', 0);
+  ('BOX-CHAR-6F4E10', 'usr_003', 0),
+  ('BOX-CHAR-2B8A77', 'usr_003', 0),
+  ('BOX-CHAR-D15C93', 'usr_003', 0);

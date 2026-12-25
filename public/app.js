@@ -22,6 +22,14 @@ let pendingClaimCode = '';
 let isUnboxing = false;
 
 // DOM Elements
+const landingView = document.getElementById('landing-view');
+const appShell = document.getElementById('app-shell');
+const landingSessionPill = document.getElementById('landing-session-pill');
+const landingThemeToggle = document.getElementById('landing-theme-toggle');
+const landingThemeIconSun = document.getElementById('landing-theme-icon-sun');
+const landingThemeIconMoon = document.getElementById('landing-theme-icon-moon');
+const enterAppButtons = document.querySelectorAll('[data-enter-app]');
+
 const viewTitle = document.getElementById('view-title');
 const viewSubtitle = document.getElementById('view-subtitle');
 const collectorBadge = document.getElementById('collector-badge');
@@ -74,6 +82,23 @@ const ratesModal = document.getElementById('rates-modal');
 const ratesOpenBtn = document.getElementById('rates-open-btn');
 const ratesCloseBtn = document.getElementById('rates-close-btn');
 
+const vaultViewerModal = document.getElementById('vault-viewer-modal');
+const vaultViewerCard = document.getElementById('vault-viewer-card');
+const vaultViewerName = document.getElementById('vault-viewer-name');
+const vaultViewerRarity = document.getElementById('vault-viewer-rarity');
+const vaultViewerCount = document.getElementById('vault-viewer-count');
+const vaultViewerMediaWrap = document.getElementById('vault-viewer-media-wrap');
+const vaultViewerVideo = document.getElementById('vault-viewer-video');
+const vaultViewerImage = document.getElementById('vault-viewer-image');
+const vaultViewerClose = document.getElementById('vault-viewer-close');
+const vaultViewerFullscreen = document.getElementById('vault-viewer-fullscreen');
+const vaultViewerPrev = document.getElementById('vault-viewer-prev');
+const vaultViewerNext = document.getElementById('vault-viewer-next');
+
+let unlockedVaultEntries = [];
+let activeViewerIndex = -1;
+let lastViewerTrigger = null;
+
 // Initialization
 applyTheme(state.theme);
 bootstrapSession();
@@ -82,6 +107,17 @@ bootstrapSession();
 navButtons.forEach((btn) => {
   btn.addEventListener('click', () => switchTab(btn.dataset.tab));
 });
+
+enterAppButtons.forEach((btn) => {
+  btn.addEventListener('click', enterApp);
+});
+
+if (landingThemeToggle) {
+  landingThemeToggle.addEventListener('click', () => {
+    const next = state.theme === 'dark' ? 'light' : 'dark';
+    applyTheme(next);
+  });
+}
 
 themeToggle.addEventListener('click', () => {
   const next = state.theme === 'dark' ? 'light' : 'dark';
@@ -113,7 +149,22 @@ ratesCloseBtn.addEventListener('click', () => toggleRatesModal(false));
 ratesModal.addEventListener('click', (event) => {
   if (event.target === ratesModal) toggleRatesModal(false);
 });
+
+vaultViewerClose.addEventListener('click', closeVaultViewer);
+vaultViewerModal.addEventListener('click', (event) => {
+  if (event.target === vaultViewerModal) closeVaultViewer();
+});
+vaultViewerFullscreen.addEventListener('click', toggleViewerFullscreen);
+vaultViewerPrev.addEventListener('click', () => stepVaultViewer(-1));
+vaultViewerNext.addEventListener('click', () => stepVaultViewer(1));
+
 document.addEventListener('keydown', (event) => {
+  if (!vaultViewerModal.classList.contains('hidden')) {
+    if (event.key === 'Escape') closeVaultViewer();
+    else if (event.key === 'ArrowLeft') stepVaultViewer(-1);
+    else if (event.key === 'ArrowRight') stepVaultViewer(1);
+    return;
+  }
   if (event.key === 'Escape' && !ratesModal.classList.contains('hidden')) {
     toggleRatesModal(false);
   }
@@ -143,12 +194,29 @@ codeInput.addEventListener('keydown', (event) => {
   }
 });
 
+function enterApp() {
+  if (landingView) {
+    landingView.classList.add('hidden');
+  }
+  if (appShell) {
+    appShell.classList.remove('hidden');
+  }
+  window.scrollTo({ top: 0, behavior: 'instant' });
+  if (state.activeTab === 'UNBOX' && codeInput && !codeInput.disabled) {
+    codeInput.focus({ preventScroll: true });
+  }
+}
+
 function applyTheme(theme) {
   state.theme = theme === 'light' ? 'light' : 'dark';
   document.documentElement.setAttribute('data-theme', state.theme);
   localStorage.setItem('cs_theme', state.theme);
   themeIconSun.classList.toggle('hidden', state.theme === 'dark');
   themeIconMoon.classList.toggle('hidden', state.theme === 'light');
+  if (landingThemeIconSun && landingThemeIconMoon) {
+    landingThemeIconSun.classList.toggle('hidden', state.theme === 'dark');
+    landingThemeIconMoon.classList.toggle('hidden', state.theme === 'light');
+  }
 }
 
 function switchTab(tab) {
@@ -191,6 +259,9 @@ async function bootstrapSession() {
       const errData = await res.json().catch(() => ({}));
       if (res.status === 403) {
         collectorBadge.textContent = 'Invalid Token';
+        if (landingSessionPill) {
+          landingSessionPill.textContent = 'Invalid Token';
+        }
         setStatus(errData.error || 'Invalid user access token.', 'error');
       }
       return;
@@ -204,7 +275,13 @@ async function bootstrapSession() {
     state.pityCount = Number.isFinite(data.pityCount) ? data.pityCount : 0;
     state.user = data.user || null;
 
-    collectorBadge.textContent = state.user ? `Collector: ${state.user.id}` : 'Guest Session';
+    const sessionLabel = state.user ? `Collector: ${state.user.id}` : 'Guest Session';
+    collectorBadge.textContent = sessionLabel;
+    if (landingSessionPill) {
+      landingSessionPill.textContent = sessionLabel;
+      landingSessionPill.classList.toggle('pill-accent', Boolean(state.user));
+      landingSessionPill.classList.toggle('pill-muted', !state.user);
+    }
     renderSummary();
     renderVault();
     renderHistory();
@@ -287,6 +364,7 @@ function renderVault() {
     return;
   }
 
+  unlockedVaultEntries = [];
   for (const item of filtered) {
     const ownedCount = counts.get(item.id) || 0;
     const card = document.createElement('article');
@@ -305,6 +383,19 @@ function renderVault() {
       badge.className = 'vault-count';
       badge.textContent = `x${ownedCount}`;
       thumb.appendChild(badge);
+
+      const viewerIdx = unlockedVaultEntries.length;
+      unlockedVaultEntries.push({ item, ownedCount });
+
+      const thumbBtn = document.createElement('button');
+      thumbBtn.type = 'button';
+      thumbBtn.className = 'vault-thumb-btn';
+      thumbBtn.setAttribute('aria-label', `View ${item.name} full screen`);
+      thumbBtn.appendChild(thumb);
+      thumbBtn.addEventListener('click', () => openVaultViewer(viewerIdx, thumbBtn));
+      card.appendChild(thumbBtn);
+    } else {
+      card.appendChild(thumb);
     }
 
     const name = document.createElement('div');
@@ -323,11 +414,107 @@ function renderVault() {
     meta.appendChild(sign);
     meta.appendChild(rarity);
 
-    card.appendChild(thumb);
     card.appendChild(name);
     card.appendChild(meta);
     vaultGrid.appendChild(card);
   }
+}
+
+function openVaultViewer(index, triggerEl = null) {
+  const entry = unlockedVaultEntries[index];
+  if (!entry) return;
+
+  activeViewerIndex = index;
+  if (triggerEl) lastViewerTrigger = triggerEl;
+
+  const { item, ownedCount } = entry;
+  const rarity = (item.rarity || 'common').toLowerCase();
+
+  vaultViewerName.textContent = item.name;
+  vaultViewerRarity.textContent = rarity;
+  vaultViewerRarity.className = `rarity-tag ${rarity}`;
+  vaultViewerCount.textContent = `x${ownedCount}`;
+
+  vaultViewerMediaWrap.className = 'media-container lightbox-media';
+  if (rarity === 'rare') vaultViewerMediaWrap.classList.add('glow-rare');
+  else if (rarity === 'secret' || rarity === 'chase') vaultViewerMediaWrap.classList.add('glow-secret');
+
+  vaultViewerPrev.disabled = unlockedVaultEntries.length <= 1;
+  vaultViewerNext.disabled = unlockedVaultEntries.length <= 1;
+
+  vaultViewerVideo.pause();
+  vaultViewerVideo.onerror = null;
+  vaultViewerVideo.style.display = 'none';
+  vaultViewerVideo.removeAttribute('src');
+  vaultViewerVideo.removeAttribute('poster');
+  vaultViewerImage.style.display = 'none';
+
+  if (item.media) {
+    vaultViewerVideo.style.display = 'block';
+    vaultViewerVideo.poster = item.poster || '';
+    vaultViewerVideo.src = item.media;
+    vaultViewerVideo.load();
+    vaultViewerVideo.onerror = () => {
+      reportClientError({ type: 'vault_media_load_error', itemId: item.id, media: item.media });
+      showVaultImageFallback(item);
+    };
+    const playPromise = vaultViewerVideo.play();
+    if (playPromise !== undefined) {
+      playPromise.catch(() => {});
+    }
+  } else {
+    showVaultImageFallback(item);
+  }
+
+  vaultViewerModal.classList.remove('hidden');
+  vaultViewerClose.focus();
+}
+
+function showVaultImageFallback(item) {
+  vaultViewerVideo.style.display = 'none';
+  vaultViewerVideo.removeAttribute('src');
+  if (item.poster) {
+    vaultViewerImage.src = item.poster;
+    vaultViewerImage.alt = item.name || 'Collected figurine';
+    vaultViewerImage.style.display = 'block';
+  }
+}
+
+function stepVaultViewer(delta) {
+  if (unlockedVaultEntries.length <= 1) return;
+  const nextIndex = (activeViewerIndex + delta + unlockedVaultEntries.length) % unlockedVaultEntries.length;
+  openVaultViewer(nextIndex);
+}
+
+function toggleViewerFullscreen() {
+  if (!document.fullscreenEnabled) return;
+  if (document.fullscreenElement) {
+    document.exitFullscreen().catch(() => {});
+  } else {
+    vaultViewerCard.requestFullscreen().catch(() => {});
+  }
+}
+
+function closeVaultViewer() {
+  if (document.fullscreenElement) {
+    document.exitFullscreen().catch(() => {});
+  }
+  vaultViewerVideo.pause();
+  vaultViewerVideo.onerror = null;
+  vaultViewerVideo.style.display = 'none';
+  vaultViewerVideo.removeAttribute('src');
+  vaultViewerVideo.removeAttribute('poster');
+  vaultViewerVideo.load();
+
+  vaultViewerImage.style.display = 'none';
+  vaultViewerImage.removeAttribute('src');
+  vaultViewerModal.classList.add('hidden');
+  activeViewerIndex = -1;
+
+  if (lastViewerTrigger && typeof lastViewerTrigger.focus === 'function') {
+    lastViewerTrigger.focus();
+  }
+  lastViewerTrigger = null;
 }
 
 function renderHistory() {
@@ -395,7 +582,27 @@ function renderHistory() {
 }
 
 function formatClaimCode(value, { trailingDash = true } = {}) {
-  const clean = value.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 10);
+  const sanitized = value
+    .toUpperCase()
+    .replace(/[^A-Z0-9-]/g, '')
+    .replace(/-+/g, '-')
+    .replace(/^-/, '');
+
+  const parts = sanitized.split('-');
+
+  // If the user/paste already provided 3+ segments (e.g. BOX-EVA-57621A), preserve them
+  if (parts.length >= 3) {
+    const prefix = parts[0].slice(0, 3);
+    const tag = parts[1].slice(0, 8);
+    const suffix = parts.slice(2).join('').slice(0, 8);
+    if (!suffix) {
+      return trailingDash ? `${prefix}-${tag}-` : `${prefix}-${tag}`;
+    }
+    return `${prefix}-${tag}-${suffix}`;
+  }
+
+  // Otherwise auto-format raw input (3-4-N) while respecting an explicit first dash
+  const clean = sanitized.replace(/-/g, '').slice(0, 16);
   if (clean.length < 3) return clean;
   if (clean.length === 3) return trailingDash ? `${clean}-` : clean;
   if (clean.length < 7) return `${clean.slice(0, 3)}-${clean.slice(3)}`;

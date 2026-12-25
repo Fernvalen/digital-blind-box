@@ -6,10 +6,117 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <title>Celestial Snacks — Digital Blind Box</title>
   <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="landing.css" />
   <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.2/dist/confetti.browser.min.js"></script>
 </head>
 <body>
-  <div class="app-shell">
+  <!-- Landing View (Initial Index Experience) -->
+  <div id="landing-view" class="landing-view">
+    <header class="landing-topbar">
+      <div class="landing-brand">
+        <div class="brand-mark" aria-hidden="true">✦</div>
+        <div>
+          <div class="brand-title">Celestial Snacks</div>
+          <div class="brand-sub">Series 1 • Zodiac</div>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <span id="landing-session-pill" class="pill pill-muted">Guest Session</span>
+        <button id="landing-theme-toggle" class="icon-btn" type="button" aria-label="Toggle light or dark theme" title="Toggle theme">
+          <svg id="landing-theme-icon-sun" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+          </svg>
+          <svg id="landing-theme-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+          </svg>
+        </button>
+        <button id="landing-top-enter" class="btn-primary landing-nav-enter" type="button" data-enter-app>Enter</button>
+      </div>
+    </header>
+
+    <main class="landing-main">
+      <section class="landing-hero">
+        <div class="landing-hero-copy">
+          <span class="pill pill-accent landing-eyebrow">Series 1 • 36 Zodiac Figurines</span>
+          <h1 class="landing-title">Unbox the Celestial Snack-Animals</h1>
+          <p class="landing-subtitle">
+            Redeem your blind box code to reveal Common, Elemental Rare, and Secret Chase zodiac figurines—and build your cosmic collection.
+          </p>
+          <div class="landing-cta-row">
+            <button id="enter-app-btn" class="btn-primary landing-enter-btn" type="button" data-enter-app>
+              <span>Enter Blind Box</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                <path d="M5 12h14"/>
+                <path d="m12 5 7 7-7 7"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="panel landing-showcase" aria-label="Featured Series 1 figurines">
+          <div class="showcase-header">
+            <span class="stage-eyebrow">Featured Drops</span>
+            <span class="pill pill-muted">12 Zodiac Signs</span>
+          </div>
+          <div class="showcase-grid">
+            <article class="showcase-card is-featured">
+              <div class="showcase-media">
+                <img src="assets/s1/zodiac_05_leo_secret.webp" alt="Leo Secret figurine preview" loading="eager" />
+              </div>
+              <div class="showcase-meta">
+                <span class="rarity-tag secret">Secret</span>
+                <span class="showcase-rate">10%</span>
+              </div>
+            </article>
+            <article class="showcase-card">
+              <div class="showcase-media">
+                <img src="assets/s1/zodiac_01_aries_rare.webp" alt="Aries Rare figurine preview" loading="eager" />
+              </div>
+              <div class="showcase-meta">
+                <span class="rarity-tag rare">Rare</span>
+                <span class="showcase-rate">30%</span>
+              </div>
+            </article>
+            <article class="showcase-card">
+              <div class="showcase-media">
+                <img src="assets/s1/zodiac_12_pisces_common.webp" alt="Pisces Common figurine preview" loading="eager" />
+              </div>
+              <div class="showcase-meta">
+                <span class="rarity-tag common">Common</span>
+                <span class="showcase-rate">60%</span>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section id="landing-features" class="landing-features" aria-label="Collection highlights">
+        <article class="panel feature-card">
+          <div class="feature-icon" aria-hidden="true">✦</div>
+          <h2>36 Collectible Designs</h2>
+          <p>12 zodiac signs across Common, Elemental Rare, and Secret Chase editions.</p>
+        </article>
+        <article class="panel feature-card">
+          <div class="feature-icon" aria-hidden="true">🎁</div>
+          <h2>10-Pull Pity Protection</h2>
+          <p>Every 10th pull without a Rare or Secret drop guarantees a Rare or Secret figurine.</p>
+        </article>
+        <article class="panel feature-card">
+          <div class="feature-icon" aria-hidden="true">◈</div>
+          <h2>Personal Vault &amp; History</h2>
+          <p>Track unlocked figurines, duplicate counts, and full-screen media inspection.</p>
+        </article>
+      </section>
+    </main>
+
+    <footer class="landing-footer">
+      <span>Celestial Snacks — Series 1 • Zodiac Collection</span>
+    </footer>
+  </div>
+
+  <div id="app-shell" class="app-shell hidden">
     <!-- Desktop Sidebar -->
     <aside class="sidebar" aria-label="Primary Navigation">
       <div class="brand-block">
@@ -114,8 +221,8 @@
                   <input
                     type="text"
                     id="code-input"
-                    placeholder="BOX-USR1-001"
-                    maxlength="12"
+                    placeholder="BOX-SOPH-5B8C66"
+                    maxlength="20"
                     autocomplete="off"
                     aria-label="Claim code"
                   />
@@ -278,6 +385,46 @@
       <p class="modal-note">
         Pity Guarantee: If 9 consecutive pulls are Common, your 10th pull is guaranteed to be Rare or Secret.
       </p>
+    </div>
+  </div>
+
+  <!-- Vault Full-Screen Media Viewer Modal -->
+  <div id="vault-viewer-modal" class="modal-overlay lightbox-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="vault-viewer-name">
+    <div id="vault-viewer-card" class="lightbox-card">
+      <div class="lightbox-header">
+        <div class="lightbox-title-group">
+          <h3 id="vault-viewer-name">Figurine Name</h3>
+          <div class="lightbox-badges">
+            <span id="vault-viewer-rarity" class="rarity-tag"></span>
+            <span id="vault-viewer-count" class="pill pill-muted">x1</span>
+          </div>
+        </div>
+        <div class="lightbox-actions">
+          <button id="vault-viewer-fullscreen" class="icon-btn" type="button" aria-label="Toggle native fullscreen" title="Toggle Fullscreen">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>
+            </svg>
+          </button>
+          <button id="vault-viewer-close" class="close-btn" type="button" aria-label="Close viewer">&times;</button>
+        </div>
+      </div>
+
+      <div id="vault-viewer-stage" class="lightbox-stage">
+        <button id="vault-viewer-prev" class="lightbox-nav-btn prev" type="button" aria-label="Previous unlocked figurine">&#8249;</button>
+        <div id="vault-viewer-media-wrap" class="media-container lightbox-media">
+          <video
+            id="vault-viewer-video"
+            controls
+            autoplay
+            loop
+            playsinline
+            preload="auto">
+            Your browser does not support HTML video playback.
+          </video>
+          <img id="vault-viewer-image" alt="" />
+        </div>
+        <button id="vault-viewer-next" class="lightbox-nav-btn next" type="button" aria-label="Next unlocked figurine">&#8250;</button>
+      </div>
     </div>
   </div>
 
