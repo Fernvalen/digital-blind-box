@@ -1,58 +1,254 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-  <title>Digital Blind Box — Celestial Snacks</title>
+  <title>Celestial Snacks — Digital Blind Box</title>
   <link rel="stylesheet" href="styles.css" />
-  <!-- Canvas Confetti Library for Rarity Celebrations -->
   <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.2/dist/confetti.browser.min.js"></script>
 </head>
 <body>
-
-  <!-- Main Unboxing Card -->
-  <div class="card">
-    <h1>🎁 Unbox Figurine</h1>
-    <p class="subtitle">Celestial Snack-Animals Series 1</p>
-
-    <!-- Code Input Form -->
-    <div id="claim-form" class="form-group">
-      <input type="text" id="code-input" placeholder="e.g. BOX-USR1-001" maxlength="12" autocomplete="off" />
-      <button id="claim-btn" class="btn-primary" type="button">Claim &amp; Open</button>
-    </div>
-
-    <!-- Error / Status Message -->
-    <div id="status-msg" class="status-msg" role="status" aria-live="polite"></div>
-
-    <!-- Suspense Stage: Sealed Mystery Box -->
-    <div id="suspense-stage" class="box-stage hidden" role="button" tabindex="0" aria-label="Tap to open your mystery box">
-      <div id="box-element" class="blind-box">🎁</div>
-      <div id="tap-hint" class="tap-hint">Tap to open your box!</div>
-    </div>
-
-    <!-- 2D Animated Video / Image Reveal Container -->
-    <div id="reveal-area" class="hidden">
-      <h2 id="item-name"></h2>
-      <span id="item-rarity" class="rarity-tag"></span>
-
-      <div id="media-wrapper" class="media-container">
-        <video
-          id="reveal-video"
-          autoplay
-          loop
-          muted
-          playsinline
-          preload="auto">
-          Your browser does not support HTML video playback.
-        </video>
-        <img id="reveal-image" alt="" />
+  <div class="app-shell">
+    <!-- Desktop Sidebar -->
+    <aside class="sidebar" aria-label="Primary Navigation">
+      <div class="brand-block">
+        <div class="brand-mark" aria-hidden="true">✦</div>
+        <div>
+          <div class="brand-title">Celestial Snacks</div>
+          <div class="brand-sub">Series 1 • Zodiac</div>
+        </div>
       </div>
 
-      <button id="reset-btn" class="btn-primary" type="button" style="margin-top: 1rem;">Open Another</button>
+      <nav class="sidebar-nav" role="tablist" aria-label="Dashboard sections">
+        <button class="nav-btn active" type="button" data-tab="UNBOX" role="tab" aria-selected="true">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/>
+            <path d="m3.3 7 8.7 5 8.7-5"/>
+            <path d="M12 22V12"/>
+          </svg>
+          <span>Unbox</span>
+        </button>
+        <button class="nav-btn" type="button" data-tab="VAULT" role="tab" aria-selected="false">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <rect x="3" y="3" width="7" height="7" rx="1"/>
+            <rect x="14" y="3" width="7" height="7" rx="1"/>
+            <rect x="3" y="14" width="7" height="7" rx="1"/>
+            <rect x="14" y="14" width="7" height="7" rx="1"/>
+          </svg>
+          <span>Vault</span>
+          <span id="sidebar-vault-count" class="nav-badge">0/36</span>
+        </button>
+        <button class="nav-btn" type="button" data-tab="HISTORY" role="tab" aria-selected="false">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+            <path d="M3 3v5h5"/>
+            <path d="M12 7v5l4 2"/>
+          </svg>
+          <span>History</span>
+          <span id="sidebar-history-count" class="nav-badge">0</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="progress-card">
+          <div class="progress-label">
+            <span>Collection</span>
+            <strong id="sidebar-progress-pct">0%</strong>
+          </div>
+          <div class="progress-track">
+            <div id="sidebar-progress-fill" class="progress-fill" style="width: 0%;"></div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Column -->
+    <div class="main-column">
+      <!-- Topbar -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <div class="mobile-brand">✦ Celestial Snacks</div>
+          <div class="page-heading">
+            <h1 id="view-title">Unbox Figurine</h1>
+            <p id="view-subtitle" class="subtitle">Celestial Snack-Animals Series 1</p>
+          </div>
+        </div>
+
+        <div class="topbar-actions">
+          <span id="collector-badge" class="pill pill-muted" title="Active collector session">Guest Session</span>
+          <span id="pity-pill" class="pill pill-accent" title="Guaranteed Rare or Secret every 10 pulls">Pity: 0 / 10</span>
+          <button id="rates-open-btn" class="icon-btn" type="button" title="View Drop Odds & Rates">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="12" cy="12" r="10"/>
+              <path d="M12 16v-4"/>
+              <path d="M12 8h.01"/>
+            </svg>
+            <span class="btn-label">Odds</span>
+          </button>
+          <button id="theme-toggle" class="icon-btn" type="button" aria-label="Toggle light or dark theme" title="Toggle theme">
+            <svg id="theme-icon-sun" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="12" cy="12" r="4"/>
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+            </svg>
+            <svg id="theme-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Workspace Content -->
+      <main class="workspace">
+        <!-- TAB 1: UNBOX -->
+        <section id="view-unbox" class="view-section">
+          <div class="unbox-grid">
+            <!-- Primary Interactive Stage -->
+            <div class="panel stage-panel">
+              <!-- Code Input Form -->
+              <div id="claim-form" class="claim-container">
+                <div class="stage-eyebrow">One-Time Claim Code</div>
+                <h2 class="stage-heading">Redeem &amp; Reveal</h2>
+                <p class="stage-copy">Enter your blind box code below to roll a Celestial Snack-Animal figurine.</p>
+                <div class="form-group">
+                  <input
+                    type="text"
+                    id="code-input"
+                    placeholder="BOX-USR1-001"
+                    maxlength="12"
+                    autocomplete="off"
+                    aria-label="Claim code"
+                  />
+                  <button id="claim-btn" class="btn-primary" type="button">Claim &amp; Open</button>
+                </div>
+              </div>
+
+              <!-- Error / Status Message -->
+              <div id="status-msg" class="status-msg" role="status" aria-live="polite"></div>
+
+              <!-- Suspense Stage: Sealed Mystery Box -->
+              <div id="suspense-stage" class="box-stage hidden" role="button" tabindex="0" aria-label="Tap to open your mystery box">
+                <div id="box-element" class="blind-box">🎁</div>
+                <div id="tap-hint" class="tap-hint">Tap to open your box!</div>
+              </div>
+
+              <!-- Reveal Container -->
+              <div id="reveal-area" class="hidden">
+                <div class="reveal-header">
+                  <span id="unlock-badge" class="unlock-badge hidden">NEW UNLOCK</span>
+                  <span id="item-rarity" class="rarity-tag"></span>
+                </div>
+                <h2 id="item-name" class="reveal-title"></h2>
+
+                <div id="media-wrapper" class="media-container">
+                  <video
+                    id="reveal-video"
+                    autoplay
+                    loop
+                    muted
+                    playsinline
+                    preload="auto">
+                    Your browser does not support HTML video playback.
+                  </video>
+                  <img id="reveal-image" alt="" />
+                  <div id="scanline-overlay" class="scanline-overlay hidden" aria-hidden="true"></div>
+                  <div id="spark-layer" class="spark-layer" aria-hidden="true"></div>
+                </div>
+
+                <div class="reveal-actions">
+                  <button id="reset-btn" class="btn-primary" type="button">Open Another Box</button>
+                  <button id="goto-vault-btn" class="btn-secondary" type="button">View in Vault</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Secondary Info Panel -->
+            <aside class="panel info-panel">
+              <div class="info-block">
+                <div class="info-title">Pity Protection</div>
+                <p class="info-desc">Every <strong>10 pulls</strong> without a Rare or Secret figurine guarantees a Rare or Secret tier drop.</p>
+                <div class="progress-track">
+                  <div id="panel-pity-fill" class="progress-fill accent" style="width: 0%;"></div>
+                </div>
+                <div id="panel-pity-label" class="info-meta">0 / 10 pulls toward guarantee</div>
+              </div>
+
+              <div class="info-block">
+                <div class="info-title">Series 1 Odds</div>
+                <ul class="mini-rates">
+                  <li><span>Common</span><strong>60.0%</strong></li>
+                  <li><span>Rare (Elemental)</span><strong>30.0%</strong></li>
+                  <li><span>Secret / Chase</span><strong>10.0%</strong></li>
+                </ul>
+              </div>
+
+              <div class="info-block">
+                <div class="info-title">Latest Pull</div>
+                <div id="latest-pull-card" class="latest-pull-empty">
+                  No pulls yet in this session.
+                </div>
+              </div>
+            </aside>
+          </div>
+        </section>
+
+        <!-- TAB 2: VAULT -->
+        <section id="view-vault" class="view-section hidden">
+          <div class="section-toolbar">
+            <div class="toolbar-summary">
+              <strong id="vault-progress-text">0 of 36 Figurines Unlocked</strong>
+            </div>
+            <div class="filter-pills" role="group" aria-label="Filter vault by rarity">
+              <button class="filter-pill active" type="button" data-filter="all">All</button>
+              <button class="filter-pill" type="button" data-filter="common">Common</button>
+              <button class="filter-pill" type="button" data-filter="rare">Rare</button>
+              <button class="filter-pill" type="button" data-filter="secret">Secret</button>
+              <button class="filter-pill" type="button" data-filter="owned">Owned</button>
+            </div>
+          </div>
+          <div id="vault-grid" class="vault-grid"></div>
+        </section>
+
+        <!-- TAB 3: HISTORY -->
+        <section id="view-history" class="view-section hidden">
+          <div class="section-toolbar">
+            <div class="toolbar-summary">
+              <strong id="history-count-text">0 Redemptions</strong>
+            </div>
+          </div>
+          <div id="history-list" class="history-list"></div>
+        </section>
+      </main>
     </div>
 
-    <button id="rates-open-btn" class="rates-link" type="button">View Drop Odds &amp; Rates</button>
+    <!-- Mobile Bottom Navigation -->
+    <nav class="bottom-nav" role="tablist" aria-label="Mobile navigation">
+      <button class="nav-btn active" type="button" data-tab="UNBOX" role="tab" aria-selected="true">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/>
+          <path d="m3.3 7 8.7 5 8.7-5"/>
+          <path d="M12 22V12"/>
+        </svg>
+        <span>Unbox</span>
+      </button>
+      <button class="nav-btn" type="button" data-tab="VAULT" role="tab" aria-selected="false">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <rect x="3" y="3" width="7" height="7" rx="1"/>
+          <rect x="14" y="3" width="7" height="7" rx="1"/>
+          <rect x="3" y="14" width="7" height="7" rx="1"/>
+          <rect x="14" y="14" width="7" height="7" rx="1"/>
+        </svg>
+        <span>Vault</span>
+      </button>
+      <button class="nav-btn" type="button" data-tab="HISTORY" role="tab" aria-selected="false">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+          <path d="M3 3v5h5"/>
+          <path d="M12 7v5l4 2"/>
+        </svg>
+        <span>History</span>
+      </button>
+    </nav>
   </div>
 
   <!-- Offering Rates Modal -->
@@ -62,23 +258,26 @@
         <h3 id="rates-modal-title">Offering Rates</h3>
         <button id="rates-close-btn" class="close-btn" type="button" aria-label="Close modal">&times;</button>
       </div>
-      <p style="font-size: 0.85rem; color: #a5b4fc;">
-        Official drop rates for Celestial Snack-Animals Series 1:
+      <p class="modal-sub">
+        Official drop rates for Celestial Snack-Animals Series 1 (36 figurines across 12 zodiac signs):
       </p>
       <ul class="rates-list">
         <li class="rates-item">
-          <span>🟢 Common Tier</span>
+          <span>🟢 Common Tier (12 designs)</span>
           <strong>60.0%</strong>
         </li>
         <li class="rates-item">
-          <span>🔵 Rare Tier (Elemental)</span>
+          <span>🔵 Rare Tier — Elemental (12 designs)</span>
           <strong>30.0%</strong>
         </li>
         <li class="rates-item">
-          <span>⭐ Secret / Chase Tier</span>
+          <span>⭐ Secret / Chase Tier (12 designs)</span>
           <strong>10.0%</strong>
         </li>
       </ul>
+      <p class="modal-note">
+        Pity Guarantee: If 9 consecutive pulls are Common, your 10th pull is guaranteed to be Rare or Secret.
+      </p>
     </div>
   </div>
 

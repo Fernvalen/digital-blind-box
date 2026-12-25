@@ -1,9 +1,92 @@
 {
   "seriesId": "s1-celestial-snacks",
+  "seriesName": "Celestial Snack-Animals Series 1",
   "items": [
+    {
+      "id": "zodiac_01_aries_common",
+      "name": "Aries Cinnamon Ram",
+      "sign": "Aries",
+      "rarity": "common",
+      "weight": 60,
+      "poster": "/assets/s1/zodiac_01_aries_common.webp",
+      "media": null
+    },
+    {
+      "id": "zodiac_01_aries_rare",
+      "name": "Aries Cinnamon Ram (Starfire Glaze)",
+      "sign": "Aries",
+      "rarity": "rare",
+      "weight": 30,
+      "poster": "/assets/s1/zodiac_01_aries_rare.webp",
+      "media": null
+    },
+    {
+      "id": "zodiac_01_aries_secret",
+      "name": "Aries Cinnamon Ram (Cosmic Gold)",
+      "sign": "Aries",
+      "rarity": "secret",
+      "weight": 10,
+      "poster": "/assets/s1/zodiac_01_aries_secret.webp",
+      "media": null
+    },
+    {
+      "id": "zodiac_02_taurus_common",
+      "name": "Taurus Matcha Bull",
+      "sign": "Taurus",
+      "rarity": "common",
+      "weight": 60,
+      "poster": "/assets/s1/zodiac_02_taurus_common.webp",
+      "media": null
+    },
+    {
+      "id": "zodiac_02_taurus_rare",
+      "name": "Taurus Matcha Bull (Jade Cream)",
+      "sign": "Taurus",
+      "rarity": "rare",
+      "weight": 30,
+      "poster": "/assets/s1/zodiac_02_taurus_rare.webp",
+      "media": null
+    },
+    {
+      "id": "zodiac_02_taurus_secret",
+      "name": "Taurus Matcha Bull (Cosmic Gold)",
+      "sign": "Taurus",
+      "rarity": "secret",
+      "weight": 10,
+      "poster": "/assets/s1/zodiac_02_taurus_secret.webp",
+      "media": null
+    },
+    {
+      "id": "zodiac_03_gemini_common",
+      "name": "Gemini Macaron Twins",
+      "sign": "Gemini",
+      "rarity": "common",
+      "weight": 60,
+      "poster": "/assets/s1/zodiac_03_gemini_common.webp",
+      "media": null
+    },
+    {
+      "id": "zodiac_03_gemini_rare",
+      "name": "Gemini Macaron Twins (Prism Frosting)",
+      "sign": "Gemini",
+      "rarity": "rare",
+      "weight": 30,
+      "poster": "/assets/s1/zodiac_03_gemini_rare.webp",
+      "media": null
+    },
+    {
+      "id": "zodiac_03_gemini_secret",
+      "name": "Gemini Macaron Twins (Cosmic Gold)",
+      "sign": "Gemini",
+      "rarity": "secret",
+      "weight": 10,
+      "poster": "/assets/s1/zodiac_03_gemini_secret.webp",
+      "media": null
+    },
     {
       "id": "zodiac_04_cancer_common",
       "name": "Teacup Hermit Crab",
+      "sign": "Cancer",
       "rarity": "common",
       "weight": 60,
       "poster": "/assets/s1/zodiac_04_cancer_common.webp",
@@ -12,18 +95,236 @@
     {
       "id": "zodiac_04_cancer_rare",
       "name": "Teacup Hermit Crab (Jelly Water)",
+      "sign": "Cancer",
       "rarity": "rare",
       "weight": 30,
       "poster": "/assets/s1/zodiac_04_cancer_rare.webp",
-      "media": "/assets/s1/zodiac_04_cancer_rare.mp4"
+      "media": null
     },
     {
       "id": "zodiac_04_cancer_secret",
       "name": "Teacup Hermit Crab (Cosmic Gold)",
+      "sign": "Cancer",
       "rarity": "secret",
       "weight": 10,
       "poster": "/assets/s1/zodiac_04_cancer_secret.webp",
-      "media": "/assets/s1/zodiac_04_cancer_secret.mp4"
+      "media": null
+    },
+    {
+      "id": "zodiac_05_leo_common",
+      "name": "Leo Brioche Lion",
+      "sign": "Leo",
+      "rarity": "common",
+      "weight": 60,
+      "poster": "/assets/s1/zodiac_05_leo_common.webp",
+      "media": null
+    },
+    {
+      "id": "zodiac_05_leo_rare",
+      "name": "Leo Brioche Lion (Solar Caramel)",
+      "sign": "Leo",
+      "rarity": "rare",
+      "weight": 30,
+      "poster": "/assets/s1/zodiac_05_leo_rare.webp",
+      "media": null
+    },
+    {
+      "id": "zodiac_05_leo_secret",
+      "name": "Leo Brioche Lion (Cosmic Gold)",
+      "sign": "Leo",
+      "rarity": "secret",
+      "weight": 10,
+      "poster": "/assets/s1/zodiac_05_leo_secret.webp",
+      "media": null
+    },
+    {
+      "id": "zodiac_06_virgo_common",
+      "name": "Virgo Berry Swan",
+      "sign": "Virgo",
+      "rarity": "common",
+      "weight": 60,
+      "poster": "/assets/s1/zodiac_06_virgo_common.webp",
+      "media": null
+    },
+    {
+      "id": "zodiac_06_virgo_rare",
+      "name": "Virgo Berry Swan (Crystal Sugar)",
+      "sign": "Virgo",
+      "rarity": "rare",
+      "weight": 30,
+      "poster": "/assets/s1/zodiac_06_virgo_rare.webp",
+      "media": null
+    },
+    {
+      "id": "zodiac_06_virgo_secret",
+      "name": "Virgo Berry Swan (Cosmic Gold)",
+      "sign": "Virgo",
+      "rarity": "secret",
+      "weight": 10,
+      "poster": "/assets/s1/zodiac_06_virgo_secret.webp",
+      "media": null
+    },
+    {
+      "id": "zodiac_07_libra_common",
+      "name": "Libra Tart Owl",
+      "sign": "Libra",
+      "rarity": "common",
+      "weight": 60,
+      "poster": "/assets/s1/zodiac_07_libra_common%20(2).webp",
+      "media": null
+    },
+    {
+      "id": "zodiac_07_libra_rare",
+      "name": "Libra Tart Owl (Velvet Dusk)",
+      "sign": "Libra",
+      "rarity": "rare",
+      "weight": 30,
+      "poster": "/assets/s1/zodiac_07_libra_rare.webp",
+      "media": null
+    },
+    {
+      "id": "zodiac_07_libra_secret",
+      "name": "Libra Tart Owl (Cosmic Gold)",
+      "sign": "Libra",
+      "rarity": "secret",
+      "weight": 10,
+      "poster": "/assets/s1/zodiac_07_libra_secret.webp",
+      "media": null
+    },
+    {
+      "id": "zodiac_08_scorpio_common",
+      "name": "Scorpio Cocoa Scorpion",
+      "sign": "Scorpio",
+      "rarity": "common",
+      "weight": 60,
+      "poster": "/assets/s1/zodiac_08_scorpio_common.webp",
+      "media": null
+    },
+    {
+      "id": "zodiac_08_scorpio_rare",
+      "name": "Scorpio Cocoa Scorpion (Nebula Berry)",
+      "sign": "Scorpio",
+      "rarity": "rare",
+      "weight": 30,
+      "poster": "/assets/s1/zodiac_08_scorpio_rare.webp",
+      "media": null
+    },
+    {
+      "id": "zodiac_08_scorpio_secret",
+      "name": "Scorpio Cocoa Scorpion (Cosmic Gold)",
+      "sign": "Scorpio",
+      "rarity": "secret",
+      "weight": 10,
+      "poster": "/assets/s1/zodiac_08_scorpio_secret.webp",
+      "media": null
+    },
+    {
+      "id": "zodiac_09_sagittarius_common",
+      "name": "Sagittarius Churro Fox",
+      "sign": "Sagittarius",
+      "rarity": "common",
+      "weight": 60,
+      "poster": "/assets/s1/zodiac_09_sagitarius_common.webp",
+      "media": null
+    },
+    {
+      "id": "zodiac_09_sagittarius_rare",
+      "name": "Sagittarius Churro Fox (Comet Glaze)",
+      "sign": "Sagittarius",
+      "rarity": "rare",
+      "weight": 30,
+      "poster": "/assets/s1/zodiac_09_sagitarius_rare.webp",
+      "media": null
+    },
+    {
+      "id": "zodiac_09_sagittarius_secret",
+      "name": "Sagittarius Churro Fox (Cosmic Gold)",
+      "sign": "Sagittarius",
+      "rarity": "secret",
+      "weight": 10,
+      "poster": "/assets/s1/zodiac_09_sagitarius_secret.webp",
+      "media": null
+    },
+    {
+      "id": "zodiac_10_capricorn_common",
+      "name": "Capricorn Espresso Goat",
+      "sign": "Capricorn",
+      "rarity": "common",
+      "weight": 60,
+      "poster": "/assets/s1/zodiac_10_capricorn_common.webp",
+      "media": null
+    },
+    {
+      "id": "zodiac_10_capricorn_rare",
+      "name": "Capricorn Espresso Goat (Frosted Mocha)",
+      "sign": "Capricorn",
+      "rarity": "rare",
+      "weight": 30,
+      "poster": "/assets/s1/zodiac_10_capricorn_rare.webp",
+      "media": null
+    },
+    {
+      "id": "zodiac_10_capricorn_secret",
+      "name": "Capricorn Espresso Goat (Cosmic Gold)",
+      "sign": "Capricorn",
+      "rarity": "secret",
+      "weight": 10,
+      "poster": "/assets/s1/zodiac_10_capricorn_secret.webp",
+      "media": null
+    },
+    {
+      "id": "zodiac_11_aquarius_common",
+      "name": "Aquarius Boba Otter",
+      "sign": "Aquarius",
+      "rarity": "common",
+      "weight": 60,
+      "poster": "/assets/s1/zodiac_11_aquarius_common.webp",
+      "media": null
+    },
+    {
+      "id": "zodiac_11_aquarius_rare",
+      "name": "Aquarius Boba Otter (Tidepool Syrup)",
+      "sign": "Aquarius",
+      "rarity": "rare",
+      "weight": 30,
+      "poster": "/assets/s1/zodiac_11_aquarius_rare.webp",
+      "media": null
+    },
+    {
+      "id": "zodiac_11_aquarius_secret",
+      "name": "Aquarius Boba Otter (Cosmic Gold)",
+      "sign": "Aquarius",
+      "rarity": "secret",
+      "weight": 10,
+      "poster": "/assets/s1/zodiac_11_aquarius_secret.webp",
+      "media": null
+    },
+    {
+      "id": "zodiac_12_pisces_common",
+      "name": "Pisces Mochi Koi",
+      "sign": "Pisces",
+      "rarity": "common",
+      "weight": 60,
+      "poster": "/assets/s1/zodiac_12_pisces_common.webp",
+      "media": null
+    },
+    {
+      "id": "zodiac_12_pisces_rare",
+      "name": "Pisces Mochi Koi (Moonlight Pond)",
+      "sign": "Pisces",
+      "rarity": "rare",
+      "weight": 30,
+      "poster": "/assets/s1/zodiac_12_pisces_rare.webp",
+      "media": null
+    },
+    {
+      "id": "zodiac_12_pisces_secret",
+      "name": "Pisces Mochi Koi (Cosmic Gold)",
+      "sign": "Pisces",
+      "rarity": "secret",
+      "weight": 10,
+      "poster": "/assets/s1/zodiac_12_pisces_secret.webp",
+      "media": null
     }
   ]
 }

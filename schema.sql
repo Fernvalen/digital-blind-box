@@ -21,11 +21,14 @@ CREATE INDEX IF NOT EXISTS idx_claim_codes_user ON claim_codes(user_id);
 CREATE TABLE IF NOT EXISTS pulls (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL,
+  claim_code TEXT NOT NULL DEFAULT '',
   catalog_item_id TEXT NOT NULL,
   rarity TEXT NOT NULL,
+  is_new_unlock INTEGER NOT NULL DEFAULT 0,
   created_at_utc TEXT NOT NULL,
   day_key TEXT NOT NULL,
   FOREIGN KEY (user_id) REFERENCES users(id)
 );
 
 CREATE INDEX IF NOT EXISTS idx_pulls_user_day ON pulls(user_id, day_key);
+CREATE INDEX IF NOT EXISTS idx_pulls_user_created ON pulls(user_id, created_at_utc DESC);
