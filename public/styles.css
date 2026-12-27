@@ -840,6 +840,12 @@ video#reveal-video,
   color: #ffffff;
 }
 
+.vault-count.is-multiple {
+  background: linear-gradient(135deg, var(--accent-purple), var(--accent-indigo));
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  box-shadow: 0 2px 8px rgba(99, 102, 241, 0.45);
+}
+
 .vault-name {
   font-size: 0.86rem;
   font-weight: 700;

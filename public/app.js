@@ -702,8 +702,10 @@ function renderVault() {
 
     if (ownedCount > 0) {
       const badge = document.createElement('span');
-      badge.className = 'vault-count';
+      badge.className = ownedCount > 1 ? 'vault-count is-multiple' : 'vault-count';
       badge.textContent = `x${ownedCount}`;
+      badge.title = `${ownedCount} owned`;
+      badge.setAttribute('aria-label', `${ownedCount} owned`);
       thumb.appendChild(badge);
 
       const viewerIdx = unlockedVaultEntries.length;
