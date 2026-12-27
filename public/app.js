@@ -1,6 +1,26 @@
-// Extract ?u= access token from URL parameters on page load
+import {
+  isFirebaseConfigured,
+  initAuth,
+  subscribeAuthState,
+  getCurrentFirebaseUser,
+  authFetch,
+  captureLegacyTokenFromUrl,
+  getPendingLegacyToken,
+  clearPendingLegacyToken,
+  signInWithEmail,
+  createAccountWithEmail,
+  signInWithGoogle,
+  signInAsGuest,
+  linkGuestWithGoogle,
+  linkGuestWithEmail,
+  signOutUser,
+  formatAuthError
+} from './auth.js';
+
+// Extract ?u= access token from URL parameters on page load and persist for OAuth flows
 const urlParams = new URLSearchParams(window.location.search);
-const userAccessToken = urlParams.get('u');
+let userAccessToken = urlParams.get('u');
+captureLegacyTokenFromUrl();
 
 // App State
 const state = {
@@ -25,10 +45,36 @@ let isUnboxing = false;
 const landingView = document.getElementById('landing-view');
 const appShell = document.getElementById('app-shell');
 const landingSessionPill = document.getElementById('landing-session-pill');
+const enterAppLabel = document.getElementById('enter-app-label');
 const landingThemeToggle = document.getElementById('landing-theme-toggle');
 const landingThemeIconSun = document.getElementById('landing-theme-icon-sun');
 const landingThemeIconMoon = document.getElementById('landing-theme-icon-moon');
 const enterAppButtons = document.querySelectorAll('[data-enter-app]');
+
+const upgradeAccountBtn = document.getElementById('upgrade-account-btn');
+const signoutBtn = document.getElementById('signout-btn');
+const topbarMenuBtn = document.getElementById('topbar-menu-btn');
+const topbarMenuDropdown = document.getElementById('topbar-menu-dropdown');
+
+const authModal = document.getElementById('auth-modal');
+const authModalTitle = document.getElementById('auth-modal-title');
+const authCloseBtn = document.getElementById('auth-close-btn');
+const authLegacyBanner = document.getElementById('auth-legacy-banner');
+const authUnconfiguredBanner = document.getElementById('auth-unconfigured-banner');
+const authTabSignin = document.getElementById('auth-tab-signin');
+const authTabSignup = document.getElementById('auth-tab-signup');
+const authForm = document.getElementById('auth-form');
+const authNameGroup = document.getElementById('auth-name-group');
+const authNameInput = document.getElementById('auth-name-input');
+const authEmailInput = document.getElementById('auth-email-input');
+const authPasswordInput = document.getElementById('auth-password-input');
+const authErrorMsg = document.getElementById('auth-error-msg');
+const authSubmitBtn = document.getElementById('auth-submit-btn');
+const authGoogleBtn = document.getElementById('auth-google-btn');
+const authGuestBtn = document.getElementById('auth-guest-btn');
+
+let authMode = 'signin'; // 'signin' | 'signup' | 'upgrade'
+let enterAfterAuth = false;
 
 const viewTitle = document.getElementById('view-title');
 const viewSubtitle = document.getElementById('view-subtitle');
@@ -101,6 +147,8 @@ let lastViewerTrigger = null;
 
 // Initialization
 applyTheme(state.theme);
+setupAuthListeners();
+initAuth().catch((err) => console.warn('Auth init skipped:', err));
 bootstrapSession();
 
 // Event Listeners
@@ -109,7 +157,7 @@ navButtons.forEach((btn) => {
 });
 
 enterAppButtons.forEach((btn) => {
-  btn.addEventListener('click', enterApp);
+  btn.addEventListener('click', () => enterApp(false));
 });
 
 if (landingThemeToggle) {
@@ -122,7 +170,46 @@ if (landingThemeToggle) {
 themeToggle.addEventListener('click', () => {
   const next = state.theme === 'dark' ? 'light' : 'dark';
   applyTheme(next);
+  closeTopbarMenu();
 });
+
+if (topbarMenuBtn && topbarMenuDropdown) {
+  topbarMenuBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const isOpen = !topbarMenuDropdown.classList.contains('hidden');
+    if (isOpen) {
+      closeTopbarMenu();
+    } else {
+      topbarMenuDropdown.classList.remove('hidden');
+      topbarMenuBtn.setAttribute('aria-expanded', 'true');
+    }
+  });
+
+  document.addEventListener('click', (e) => {
+    if (
+      !topbarMenuDropdown.classList.contains('hidden') &&
+      !topbarMenuDropdown.contains(e.target) &&
+      e.target !== topbarMenuBtn
+    ) {
+      closeTopbarMenu();
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      closeTopbarMenu();
+    }
+  });
+}
+
+function closeTopbarMenu() {
+  if (topbarMenuDropdown) {
+    topbarMenuDropdown.classList.add('hidden');
+  }
+  if (topbarMenuBtn) {
+    topbarMenuBtn.setAttribute('aria-expanded', 'false');
+  }
+}
 
 filterPills.forEach((pill) => {
   pill.addEventListener('click', () => {
@@ -194,7 +281,16 @@ codeInput.addEventListener('keydown', (event) => {
   }
 });
 
-function enterApp() {
+function enterApp(bypassAuthGate = false) {
+  if (
+    !bypassAuthGate &&
+    isFirebaseConfigured() &&
+    !getCurrentFirebaseUser()
+  ) {
+    openAuthModal({ mode: 'signin', enterOnComplete: true });
+    return;
+  }
+
   if (landingView) {
     landingView.classList.add('hidden');
   }
@@ -205,6 +301,228 @@ function enterApp() {
   if (state.activeTab === 'UNBOX' && codeInput && !codeInput.disabled) {
     codeInput.focus({ preventScroll: true });
   }
+}
+
+function setAuthError(msg) {
+  if (!authErrorMsg) return;
+  authErrorMsg.textContent = msg || '';
+  authErrorMsg.className = msg ? 'status-msg error' : 'status-msg';
+}
+
+function setAuthMode(mode) {
+  authMode = mode;
+  const isSignup = mode === 'signup' || mode === 'upgrade';
+  if (authTabSignin) {
+    authTabSignin.classList.toggle('active', mode === 'signin');
+    authTabSignin.setAttribute('aria-selected', String(mode === 'signin'));
+    authTabSignin.classList.toggle('hidden', mode === 'upgrade');
+  }
+  if (authTabSignup) {
+    authTabSignup.classList.toggle('active', isSignup);
+    authTabSignup.setAttribute('aria-selected', String(isSignup));
+  }
+  if (authNameGroup) {
+    authNameGroup.classList.toggle('hidden', mode !== 'signup');
+  }
+  if (authModalTitle) {
+    authModalTitle.textContent =
+      mode === 'upgrade' ? 'Save Your Guest Account' :
+      mode === 'signup' ? 'Create Account' : 'Sign In to Collect';
+  }
+  if (authSubmitBtn) {
+    authSubmitBtn.textContent =
+      mode === 'upgrade' ? 'Link Account' :
+      mode === 'signup' ? 'Create Account' : 'Sign In';
+  }
+  if (authGuestBtn) {
+    authGuestBtn.classList.toggle('hidden', mode === 'upgrade');
+  }
+  if (authPasswordInput) {
+    authPasswordInput.setAttribute('autocomplete', isSignup ? 'new-password' : 'current-password');
+  }
+  setAuthError('');
+}
+
+function openAuthModal({ mode = 'signin', enterOnComplete = false } = {}) {
+  if (!authModal) return;
+  enterAfterAuth = enterOnComplete;
+  setAuthMode(mode);
+
+  const hasLegacy = Boolean(getPendingLegacyToken());
+  if (authLegacyBanner) {
+    authLegacyBanner.classList.toggle('hidden', !hasLegacy);
+  }
+  const configured = isFirebaseConfigured();
+  if (authUnconfiguredBanner) {
+    authUnconfiguredBanner.classList.toggle('hidden', configured);
+  }
+
+  authModal.classList.remove('hidden');
+  if (authEmailInput) {
+    authEmailInput.focus();
+  }
+}
+
+function closeAuthModal() {
+  if (!authModal) return;
+  authModal.classList.add('hidden');
+  setAuthError('');
+}
+
+function setupAuthListeners() {
+  if (upgradeAccountBtn) {
+    upgradeAccountBtn.addEventListener('click', () => {
+      closeTopbarMenu();
+      openAuthModal({ mode: 'upgrade', enterOnComplete: false });
+    });
+  }
+
+  if (signoutBtn) {
+    signoutBtn.addEventListener('click', async () => {
+      closeTopbarMenu();
+      userAccessToken = null;
+      clearPendingLegacyToken();
+      state.user = null;
+      state.pulls = [];
+      state.pityCount = 0;
+      await signOutUser();
+      if (landingSessionPill) {
+        landingSessionPill.textContent = 'Guest Session';
+        landingSessionPill.classList.remove('pill-accent');
+        landingSessionPill.classList.add('pill-muted');
+      }
+      if (enterAppLabel) {
+        enterAppLabel.textContent = 'Sign In to Collect';
+      }
+      if (collectorBadge) {
+        collectorBadge.textContent = 'Guest Session';
+      }
+      if (appShell) appShell.classList.add('hidden');
+      if (landingView) landingView.classList.remove('hidden');
+    });
+  }
+
+  if (authCloseBtn) {
+    authCloseBtn.addEventListener('click', closeAuthModal);
+  }
+  if (authModal) {
+    authModal.addEventListener('click', (e) => {
+      if (e.target === authModal) closeAuthModal();
+    });
+  }
+
+  if (authTabSignin) {
+    authTabSignin.addEventListener('click', () => setAuthMode('signin'));
+  }
+  if (authTabSignup) {
+    authTabSignup.addEventListener('click', () => setAuthMode('signup'));
+  }
+
+  if (authForm) {
+    authForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const email = authEmailInput?.value || '';
+      const password = authPasswordInput?.value || '';
+      const displayName = authNameInput?.value || '';
+
+      setAuthError('');
+      if (!email.trim() || password.length < 6) {
+        setAuthError('Enter a valid email and a password of at least 6 characters.');
+        return;
+      }
+
+      authSubmitBtn.disabled = true;
+      try {
+        if (authMode === 'upgrade') {
+          await linkGuestWithEmail(email, password);
+        } else if (authMode === 'signup') {
+          await createAccountWithEmail(email, password, displayName);
+        } else {
+          await signInWithEmail(email, password);
+        }
+        closeAuthModal();
+      } catch (err) {
+        setAuthError(formatAuthError(err));
+      } finally {
+        authSubmitBtn.disabled = false;
+      }
+    });
+  }
+
+  if (authGoogleBtn) {
+    authGoogleBtn.addEventListener('click', async () => {
+      setAuthError('');
+      authGoogleBtn.disabled = true;
+      try {
+        if (authMode === 'upgrade') {
+          await linkGuestWithGoogle();
+        } else {
+          await signInWithGoogle();
+        }
+        closeAuthModal();
+      } catch (err) {
+        setAuthError(formatAuthError(err));
+      } finally {
+        authGoogleBtn.disabled = false;
+      }
+    });
+  }
+
+  if (authGuestBtn) {
+    authGuestBtn.addEventListener('click', async () => {
+      setAuthError('');
+      authGuestBtn.disabled = true;
+      try {
+        await signInAsGuest();
+        closeAuthModal();
+      } catch (err) {
+        setAuthError(formatAuthError(err));
+      } finally {
+        authGuestBtn.disabled = false;
+      }
+    });
+  }
+
+  subscribeAuthState(async (firebaseUser) => {
+    if (firebaseUser) {
+      const pendingLegacy = getPendingLegacyToken();
+      if (pendingLegacy) {
+        try {
+          const linkRes = await authFetch('/api/auth/link-legacy', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ legacyToken: pendingLegacy })
+          });
+          if (linkRes.ok) {
+            userAccessToken = null;
+            clearPendingLegacyToken();
+            if (window.location.search.includes('u=')) {
+              history.replaceState({}, '', window.location.pathname);
+            }
+          }
+        } catch (err) {
+          console.warn('Legacy account link error:', err);
+        }
+      }
+
+      if (signoutBtn) signoutBtn.classList.remove('hidden');
+      if (upgradeAccountBtn) {
+        upgradeAccountBtn.classList.toggle('hidden', !firebaseUser.isAnonymous);
+      }
+      if (enterAppLabel) enterAppLabel.textContent = 'Enter Collection';
+
+      await bootstrapSession();
+      if (enterAfterAuth) {
+        enterAfterAuth = false;
+        enterApp(true);
+      }
+    } else {
+      if (signoutBtn) signoutBtn.classList.add('hidden');
+      if (upgradeAccountBtn) upgradeAccountBtn.classList.add('hidden');
+      if (enterAppLabel) enterAppLabel.textContent = 'Sign In to Collect';
+      await bootstrapSession();
+    }
+  });
 }
 
 function applyTheme(theme) {
@@ -249,12 +567,12 @@ function switchTab(tab) {
 
 async function bootstrapSession() {
   let endpoint = '/api/bootstrap';
-  if (userAccessToken) {
+  if (!getCurrentFirebaseUser() && userAccessToken) {
     endpoint += `?u=${encodeURIComponent(userAccessToken)}`;
   }
 
   try {
-    const res = await fetch(endpoint);
+    const res = await authFetch(endpoint);
     if (!res.ok) {
       const errData = await res.json().catch(() => ({}));
       if (res.status === 403) {
@@ -275,7 +593,11 @@ async function bootstrapSession() {
     state.pityCount = Number.isFinite(data.pityCount) ? data.pityCount : 0;
     state.user = data.user || null;
 
-    const sessionLabel = state.user ? `Collector: ${state.user.id}` : 'Guest Session';
+    const sessionLabel = state.user
+      ? state.user.isAnonymous
+        ? 'Guest Account'
+        : `Collector: ${state.user.displayName || state.user.email || state.user.id}`
+      : 'Guest Session';
     collectorBadge.textContent = sessionLabel;
     if (landingSessionPill) {
       landingSessionPill.textContent = sessionLabel;
@@ -689,13 +1011,13 @@ async function startClaimProcess() {
   claimBtn.textContent = 'Validating...';
 
   let apiEndpoint = '/api/pull';
-  if (userAccessToken) {
+  if (!getCurrentFirebaseUser() && userAccessToken) {
     apiEndpoint += `?u=${encodeURIComponent(userAccessToken)}`;
   }
 
   let response;
   try {
-    response = await fetch(apiEndpoint, {
+    response = await authFetch(apiEndpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ code })

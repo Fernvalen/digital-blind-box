@@ -1,10 +1,18 @@
 -- 1. Users Table (Identity & Access)
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
-  access_token TEXT UNIQUE NOT NULL,
+  firebase_uid TEXT UNIQUE,
+  access_token TEXT UNIQUE,
+  email TEXT,
+  display_name TEXT,
+  avatar_url TEXT,
   account_type TEXT DEFAULT 'guest',
-  created_at_utc TEXT NOT NULL
+  is_anonymous INTEGER NOT NULL DEFAULT 0,
+  created_at_utc TEXT NOT NULL,
+  updated_at_utc TEXT
 );
+
+CREATE INDEX IF NOT EXISTS idx_users_firebase_uid ON users(firebase_uid);
 
 -- 2. Claim Codes Table (One-Time Redemption Codes)
 CREATE TABLE IF NOT EXISTS claim_codes (

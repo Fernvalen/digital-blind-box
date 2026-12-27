@@ -1,4 +1,5 @@
 import catalog from './catalog.json';
+import { verifyFirebaseToken, upsertUserFromClaims, linkLegacyAccount } from './auth.js';
 
 const PITY_THRESHOLD = 10;
 
@@ -11,7 +12,7 @@ export default {
       return new Response(null, {
         headers: {
           "Access-Control-Allow-Origin": "*",
-          "Access-Control-Allow-Headers": "Content-Type",
+          "Access-Control-Allow-Headers": "Content-Type, Authorization",
           "Access-Control-Allow-Methods": "GET, POST, OPTIONS"
         }
       });
@@ -19,7 +20,7 @@ export default {
 
     // 2. API GET Endpoints (must run before static assets fallback)
     if (request.method === "GET" && url.pathname === "/api/bootstrap") {
-      return handleBootstrap(url, env);
+      return handleBootstrap(request, url, env);
     }
 
     // 3. Serve static assets for non-API GET / HEAD requests
@@ -40,34 +41,48 @@ export default {
       });
     }
 
-    // 5. Lock remaining endpoints to POST /api/pull
+    // 5. Route remaining POST /api/* endpoints
     if (request.method !== "POST") {
       return createJsonResponse({ error: "Method Not Allowed" }, 405);
     }
 
-    if (url.pathname !== "/api/pull") {
-      return createJsonResponse({ error: "Endpoint not found" }, 404);
+    if (url.pathname === "/api/pull") {
+      return handlePull(request, url, env);
     }
 
-    return handlePull(request, url, env);
+    if (url.pathname === "/api/auth/link-legacy") {
+      return handleLinkLegacy(request, env);
+    }
+
+    return createJsonResponse({ error: "Endpoint not found" }, 404);
   }
 };
 
-async function handleBootstrap(url, env) {
+async function handleBootstrap(request, url, env) {
   try {
+    const authResult = await verifyFirebaseToken(request, env);
+    if (authResult.provided && !authResult.ok) {
+      return createJsonResponse({ error: authResult.error }, authResult.status);
+    }
+
     const userAccessToken = url.searchParams.get("u")?.trim() || null;
     let userRecord = null;
     let pulls = [];
 
-    if (userAccessToken) {
+    if (authResult.ok) {
+      userRecord = await upsertUserFromClaims(env.DB, authResult.claims);
+    } else if (userAccessToken) {
       userRecord = await env.DB.prepare(
-        "SELECT id, account_type FROM users WHERE access_token = ?"
+        `SELECT id, firebase_uid, email, display_name, avatar_url, account_type, is_anonymous
+         FROM users WHERE access_token = ?`
       ).bind(userAccessToken).first();
 
       if (!userRecord) {
         return createJsonResponse({ error: "Invalid user access token" }, 403);
       }
+    }
 
+    if (userRecord) {
       const pullsResult = await env.DB.prepare(
         `SELECT id, claim_code, catalog_item_id, rarity, is_new_unlock, created_at_utc
          FROM pulls
@@ -83,7 +98,15 @@ async function handleBootstrap(url, env) {
       seriesName: catalog.seriesName || "Celestial Snack-Animals Series 1",
       pityThreshold: PITY_THRESHOLD,
       user: userRecord
-        ? { id: userRecord.id, accountType: userRecord.account_type }
+        ? {
+            id: userRecord.id,
+            firebaseUid: userRecord.firebase_uid || null,
+            email: userRecord.email || null,
+            displayName: userRecord.display_name || null,
+            avatarUrl: userRecord.avatar_url || null,
+            accountType: userRecord.account_type,
+            isAnonymous: Boolean(userRecord.is_anonymous)
+          }
         : null,
       catalog: catalog.items,
       pulls,
@@ -95,8 +118,36 @@ async function handleBootstrap(url, env) {
   }
 }
 
+async function handleLinkLegacy(request, env) {
+  try {
+    const authResult = await verifyFirebaseToken(request, env);
+    if (!authResult.provided || !authResult.ok) {
+      return createJsonResponse(
+        { error: authResult.error || "Authentication required" },
+        authResult.status || 401
+      );
+    }
+
+    const body = await request.json().catch(() => null);
+    const result = await linkLegacyAccount(env.DB, authResult.claims, body?.legacyToken);
+    if (!result.ok) {
+      return createJsonResponse({ error: result.error }, result.status);
+    }
+
+    return createJsonResponse(result, 200);
+  } catch (err) {
+    console.error("Link Legacy Error:", err);
+    return createJsonResponse({ error: "Internal Server Error" }, 500);
+  }
+}
+
 async function handlePull(request, url, env) {
   try {
+    const authResult = await verifyFirebaseToken(request, env);
+    if (authResult.provided && !authResult.ok) {
+      return createJsonResponse({ error: authResult.error }, authResult.status);
+    }
+
     const userAccessToken = url.searchParams.get("u")?.trim() || null;
     const body = await request.json().catch(() => null);
 
@@ -122,10 +173,16 @@ async function handlePull(request, url, env) {
       return createJsonResponse({ error: "Code has already been claimed" }, 409);
     }
 
-    // Validate user ownership if access token (`?u=`) was provided in URL
+    // Validate user ownership via Firebase JWT or legacy ?u= access token
     let targetUserId = claimCodeRecord.user_id;
 
-    if (userAccessToken) {
+    if (authResult.ok) {
+      const userRecord = await upsertUserFromClaims(env.DB, authResult.claims);
+      if (claimCodeRecord.user_id && claimCodeRecord.user_id !== userRecord.id) {
+        return createJsonResponse({ error: "This code is not assigned to your account" }, 403);
+      }
+      targetUserId = userRecord.id;
+    } else if (userAccessToken) {
       const userRecord = await env.DB.prepare(
         "SELECT id FROM users WHERE access_token = ?"
       ).bind(userAccessToken).first();

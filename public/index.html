@@ -32,7 +32,6 @@
             <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
           </svg>
         </button>
-        <button id="landing-top-enter" class="btn-primary landing-nav-enter" type="button" data-enter-app>Enter</button>
       </div>
     </header>
 
@@ -46,7 +45,7 @@
           </p>
           <div class="landing-cta-row">
             <button id="enter-app-btn" class="btn-primary landing-enter-btn" type="button" data-enter-app>
-              <span>Enter to start collecting</span>
+              <span id="enter-app-label">Sign In to Collect</span>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
                 <path d="M5 12h14"/>
                 <path d="m12 5 7 7-7 7"/>
@@ -193,15 +192,40 @@
             </svg>
             <span class="btn-label">Odds</span>
           </button>
-          <button id="theme-toggle" class="icon-btn" type="button" aria-label="Toggle light or dark theme" title="Toggle theme">
-            <svg id="theme-icon-sun" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <circle cx="12" cy="12" r="4"/>
-              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
-            </svg>
-            <svg id="theme-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
-            </svg>
-          </button>
+          <div class="topbar-menu-wrap">
+            <button
+              id="topbar-menu-btn"
+              class="icon-btn"
+              type="button"
+              aria-label="Open menu"
+              aria-expanded="false"
+              aria-haspopup="menu"
+              title="Menu">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M4 6h16"/>
+                <path d="M4 12h16"/>
+                <path d="M4 18h16"/>
+              </svg>
+            </button>
+            <div id="topbar-menu-dropdown" class="topbar-menu-dropdown hidden" role="menu" aria-labelledby="topbar-menu-btn">
+              <button id="theme-toggle" class="menu-item" type="button" role="menuitem">
+                <svg id="theme-icon-sun" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <circle cx="12" cy="12" r="4"/>
+                  <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+                </svg>
+                <svg id="theme-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+                </svg>
+                <span>Toggle Theme</span>
+              </button>
+              <button id="upgrade-account-btn" class="menu-item hidden" type="button" role="menuitem">
+                <span>Save Account</span>
+              </button>
+              <button id="signout-btn" class="menu-item menu-item-danger hidden" type="button" role="menuitem">
+                <span>Sign Out</span>
+              </button>
+            </div>
+          </div>
         </div>
       </header>
 
@@ -428,6 +452,55 @@
     </div>
   </div>
 
-  <script src="app.js"></script>
+  <!-- Auth Modal (Sign In / Create Account / Guest) -->
+  <div id="auth-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
+    <div class="modal-card auth-modal-card">
+      <div class="modal-header">
+        <h3 id="auth-modal-title">Sign In to Collect</h3>
+        <button id="auth-close-btn" class="close-btn" type="button" aria-label="Close authentication modal">&times;</button>
+      </div>
+
+      <div id="auth-legacy-banner" class="auth-banner hidden">
+        Sign in or create an account to save your existing collection.
+      </div>
+
+      <div id="auth-unconfigured-banner" class="auth-banner auth-banner-warn hidden">
+        Firebase placeholders are not filled in yet (<code>public/auth.js</code>). You can still preview or use a <code>?u=</code> link.
+      </div>
+
+      <div class="auth-tabs" role="tablist" aria-label="Authentication mode">
+        <button id="auth-tab-signin" class="filter-pill active" type="button" data-auth-mode="signin" role="tab" aria-selected="true">Sign In</button>
+        <button id="auth-tab-signup" class="filter-pill" type="button" data-auth-mode="signup" role="tab" aria-selected="false">Create Account</button>
+      </div>
+
+      <form id="auth-form" class="auth-form" novalidate>
+        <div id="auth-name-group" class="auth-field hidden">
+          <label for="auth-name-input">Display Name</label>
+          <input id="auth-name-input" type="text" placeholder="Starlight Collector" maxlength="40" autocomplete="name" />
+        </div>
+        <div class="auth-field">
+          <label for="auth-email-input">Email</label>
+          <input id="auth-email-input" type="email" placeholder="you@example.com" autocomplete="email" required />
+        </div>
+        <div class="auth-field">
+          <label for="auth-password-input">Password</label>
+          <input id="auth-password-input" type="password" placeholder="••••••••" autocomplete="current-password" minlength="6" required />
+        </div>
+
+        <div id="auth-error-msg" class="status-msg" role="alert"></div>
+
+        <button id="auth-submit-btn" class="btn-primary auth-submit-btn" type="submit">Sign In</button>
+      </form>
+
+      <div class="auth-divider"><span>or</span></div>
+
+      <div class="auth-providers">
+        <button id="auth-google-btn" class="btn-secondary auth-provider-btn" type="button">Continue with Google</button>
+        <button id="auth-guest-btn" class="btn-secondary auth-provider-btn" type="button">Continue as Guest</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="app.js"></script>
 </body>
 </html>
