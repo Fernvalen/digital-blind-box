@@ -40,3 +40,13 @@ CREATE TABLE IF NOT EXISTS pulls (
 
 CREATE INDEX IF NOT EXISTS idx_pulls_user_day ON pulls(user_id, day_key);
 CREATE INDEX IF NOT EXISTS idx_pulls_user_created ON pulls(user_id, created_at_utc DESC);
+
+-- 4. Daily Free Pull Claims (1 per registered user per UTC day)
+CREATE TABLE IF NOT EXISTS daily_free_claims (
+  user_id TEXT NOT NULL,
+  day_key TEXT NOT NULL,
+  pull_id TEXT NOT NULL,
+  claimed_at_utc TEXT NOT NULL,
+  PRIMARY KEY (user_id, day_key),
+  FOREIGN KEY (user_id) REFERENCES users(id)
+);

@@ -31,6 +31,7 @@ const state = {
   pityThreshold: 10,
   pityCount: 0,
   user: null,
+  dailyFreePull: null,
   catalog: [],
   pulls: []
 };
@@ -100,6 +101,10 @@ const panelPityLabel = document.getElementById('panel-pity-label');
 const latestPullCard = document.getElementById('latest-pull-card');
 
 const claimForm = document.getElementById('claim-form');
+const dailyFreeCard = document.getElementById('daily-free-card');
+const dailyFreeBadge = document.getElementById('daily-free-badge');
+const dailyFreeCopy = document.getElementById('daily-free-copy');
+const dailyFreeBtn = document.getElementById('daily-free-btn');
 const codeInput = document.getElementById('code-input');
 const claimBtn = document.getElementById('claim-btn');
 const statusDiv = document.getElementById('status-msg');
@@ -219,6 +224,9 @@ filterPills.forEach((pill) => {
   });
 });
 
+if (dailyFreeBtn) {
+  dailyFreeBtn.addEventListener('click', handleDailyFreePullClick);
+}
 claimBtn.addEventListener('click', startClaimProcess);
 resetBtn.addEventListener('click', resetForm);
 gotoVaultBtn.addEventListener('click', () => switchTab('VAULT'));
@@ -306,7 +314,7 @@ function enterApp(bypassAuthGate = false) {
 function setAuthError(msg) {
   if (!authErrorMsg) return;
   authErrorMsg.textContent = msg || '';
-  authErrorMsg.className = msg ? 'status-msg error' : 'status-msg';
+  authErrorMsg.className = msg ? 'status-msg status-error' : 'status-msg';
 }
 
 function setAuthMode(mode) {
@@ -383,6 +391,7 @@ function setupAuthListeners() {
       userAccessToken = null;
       clearPendingLegacyToken();
       state.user = null;
+      state.dailyFreePull = null;
       state.pulls = [];
       state.pityCount = 0;
       await signOutUser();
@@ -592,6 +601,7 @@ async function bootstrapSession() {
     state.pulls = Array.isArray(data.pulls) ? data.pulls : [];
     state.pityCount = Number.isFinite(data.pityCount) ? data.pityCount : 0;
     state.user = data.user || null;
+    state.dailyFreePull = data.dailyFreePull || null;
 
     const sessionLabel = state.user
       ? state.user.isAnonymous
@@ -604,6 +614,7 @@ async function bootstrapSession() {
       landingSessionPill.classList.toggle('pill-accent', Boolean(state.user));
       landingSessionPill.classList.toggle('pill-muted', !state.user);
     }
+    renderDailyFreeCard();
     renderSummary();
     renderVault();
     renderHistory();
@@ -877,7 +888,8 @@ function renderHistory() {
     const sub = document.createElement('div');
     sub.className = 'history-sub';
     const dateLabel = pull.created_at_utc ? new Date(pull.created_at_utc).toLocaleString() : '';
-    sub.textContent = pull.claim_code ? `${pull.claim_code} • ${dateLabel}` : dateLabel;
+    const sourceLabel = pull.claim_code === 'DAILY_FREE' ? 'Daily Free Pull' : pull.claim_code;
+    sub.textContent = sourceLabel ? `${sourceLabel} • ${dateLabel}` : dateLabel;
 
     textWrap.appendChild(title);
     textWrap.appendChild(sub);
@@ -1202,9 +1214,139 @@ function resetForm() {
 
   codeInput.value = '';
   setStatus('', '');
+  renderDailyFreeCard();
   revealArea.classList.add('hidden');
   claimForm.classList.remove('hidden');
   codeInput.focus();
+}
+
+let dailyFreeCountdownTimer = null;
+
+function formatTimeUntilUtcReset(nextResetUtc) {
+  if (!nextResetUtc) return '';
+  const diffMs = Math.max(0, new Date(nextResetUtc).getTime() - Date.now());
+  const totalMinutes = Math.ceil(diffMs / 60000);
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  return `${String(hours).padStart(2, '0')}h ${String(minutes).padStart(2, '0')}m`;
+}
+
+function renderDailyFreeCard() {
+  if (!dailyFreeCard || !dailyFreeBtn || !dailyFreeBadge || !dailyFreeCopy) return;
+
+  if (dailyFreeCountdownTimer) {
+    clearInterval(dailyFreeCountdownTimer);
+    dailyFreeCountdownTimer = null;
+  }
+
+  const info = state.dailyFreePull;
+
+  if (!info || !info.eligible) {
+    dailyFreeBadge.textContent = 'Sign-In Required';
+    dailyFreeCopy.textContent = state.user?.isAnonymous
+      ? 'Upgrade your guest session to a registered account to unlock 1 free pull every day.'
+      : 'Sign in with Google or Email to unlock 1 free blind box pull every day.';
+    dailyFreeBtn.disabled = false;
+    dailyFreeBtn.textContent = 'Daily Free Pull';
+    dailyFreeBtn.className = 'btn-secondary daily-free-btn';
+    return;
+  }
+
+  if (info.available) {
+    dailyFreeBadge.textContent = 'Ready';
+    dailyFreeCopy.textContent = 'Your daily free blind box is ready to open!';
+    dailyFreeBtn.disabled = false;
+    dailyFreeBtn.textContent = 'Claim Daily Free Pull';
+    dailyFreeBtn.className = 'btn-primary daily-free-btn';
+    return;
+  }
+
+  dailyFreeBadge.textContent = 'Claimed Today';
+  const updateCountdownText = () => {
+    const remaining = formatTimeUntilUtcReset(info.nextResetUtc);
+    dailyFreeCopy.textContent = remaining
+      ? `You already claimed today's free pull. Resets in ${remaining} (UTC midnight).`
+      : `You already claimed today's free pull. Come back after UTC midnight!`;
+  };
+  updateCountdownText();
+  dailyFreeCountdownTimer = setInterval(updateCountdownText, 30000);
+  dailyFreeBtn.disabled = true;
+  dailyFreeBtn.textContent = 'Claimed Today';
+  dailyFreeBtn.className = 'btn-secondary daily-free-btn';
+}
+
+async function handleDailyFreePullClick() {
+  setStatus('', '');
+  const info = state.dailyFreePull;
+
+  if (!info || !info.eligible) {
+    const isGuest = Boolean(state.user?.isAnonymous || getCurrentFirebaseUser()?.isAnonymous);
+    openAuthModal({ mode: isGuest ? 'upgrade' : 'signin', enterOnComplete: false });
+    return;
+  }
+
+  if (!info.available) {
+    return;
+  }
+
+  dailyFreeBtn.disabled = true;
+  dailyFreeBtn.textContent = 'Opening...';
+
+  let response;
+  try {
+    response = await authFetch('/api/pull/daily-free', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' }
+    });
+  } catch {
+    setStatus('Unable to reach the server. Please check your connection and try again.', 'error');
+    renderDailyFreeCard();
+    return;
+  }
+
+  try {
+    const rawText = await response.text();
+    const data = rawText ? JSON.parse(rawText) : {};
+
+    if (!response.ok) {
+      if (response.status === 409 && state.dailyFreePull) {
+        state.dailyFreePull = { ...state.dailyFreePull, available: false, claimedToday: true };
+      }
+      setStatus(data.error || 'Could not claim daily free pull.', 'error');
+      renderDailyFreeCard();
+      return;
+    }
+
+    if (!data?.item) {
+      setStatus('Unexpected server response. Please try again.', 'error');
+      renderDailyFreeCard();
+      return;
+    }
+
+    if (data.dailyFreePull) {
+      state.dailyFreePull = data.dailyFreePull;
+    }
+
+    pendingItemData = data.item;
+    pendingPullRecord = data.pull || null;
+    pendingClaimCode = 'DAILY_FREE';
+
+    if (pendingItemData.poster) {
+      videoPlayer.poster = pendingItemData.poster;
+    } else {
+      videoPlayer.removeAttribute('poster');
+    }
+    if (pendingItemData.media) {
+      videoPlayer.src = pendingItemData.media;
+      videoPlayer.load();
+    }
+
+    claimForm.classList.add('hidden');
+    suspenseStage.classList.remove('hidden');
+  } catch {
+    setStatus('Something went wrong while processing your daily pull. Please try again.', 'error');
+    renderDailyFreeCard();
+  }
 }
 
 function toggleRatesModal(show) {

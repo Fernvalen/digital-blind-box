@@ -435,6 +435,64 @@ button:disabled {
 .status-error { color: var(--accent-red); }
 .status-success { color: var(--accent-green); }
 
+/* Daily Free Pull Card */
+.daily-free-card {
+  max-width: 420px;
+  margin: 0 auto 1.35rem;
+  padding: 1rem 1.1rem;
+  border-radius: 0.9rem;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface-elevated);
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  text-align: left;
+}
+
+.daily-free-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.35rem;
+}
+
+.daily-free-status {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.daily-free-copy {
+  font-size: 0.85rem;
+  color: var(--text-sub);
+  line-height: 1.4;
+}
+
+.daily-free-btn {
+  width: 100%;
+}
+
+.claim-divider {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  max-width: 360px;
+  margin: 0 auto 1.15rem;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.claim-divider::before,
+.claim-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border-subtle);
+}
+
 /* Suspense Box Stage */
 .box-stage {
   margin: 2rem 0;

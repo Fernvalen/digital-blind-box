@@ -50,6 +50,10 @@ export default {
       return handlePull(request, url, env);
     }
 
+    if (url.pathname === "/api/pull/daily-free") {
+      return handleDailyFreePull(request, env);
+    }
+
     if (url.pathname === "/api/auth/link-legacy") {
       return handleLinkLegacy(request, env);
     }
@@ -93,6 +97,8 @@ async function handleBootstrap(request, url, env) {
       pulls = pullsResult?.results || [];
     }
 
+    const dailyFreePull = await getDailyFreePullStatus(env.DB, userRecord);
+
     return createJsonResponse({
       seriesId: catalog.seriesId,
       seriesName: catalog.seriesName || "Celestial Snack-Animals Series 1",
@@ -108,6 +114,7 @@ async function handleBootstrap(request, url, env) {
             isAnonymous: Boolean(userRecord.is_anonymous)
           }
         : null,
+      dailyFreePull,
       catalog: catalog.items,
       pulls,
       pityCount: computePityCount(pulls)
@@ -198,21 +205,7 @@ async function handlePull(request, url, env) {
       targetUserId = userRecord.id;
     }
 
-    // Check pity count (recent consecutive common pulls)
-    const recentPulls = await env.DB.prepare(
-      "SELECT rarity FROM pulls WHERE user_id = ? ORDER BY created_at_utc DESC LIMIT ?"
-    ).bind(targetUserId, PITY_THRESHOLD).all();
-
-    const currentPity = computePityCount(recentPulls?.results || []);
-    const guaranteedHighTier = currentPity >= PITY_THRESHOLD - 1;
-    const pool = guaranteedHighTier
-      ? catalog.items.filter((item) => item.rarity === "rare" || item.rarity === "secret")
-      : catalog.items;
-
-    // Roll item using CSPRNG against catalog weights
-    const rolledItem = rollItem(pool.length > 0 ? pool : catalog.items);
-    const nowUtc = new Date().toISOString();
-    const dayKey = nowUtc.split("T")[0];
+    const { nowUtc, dayKey } = getUtcDayInfo();
     const pullId = `pull_${crypto.randomUUID()}`;
 
     // Atomically claim code (guards against concurrent double-claims)
@@ -224,44 +217,186 @@ async function handlePull(request, url, env) {
       return createJsonResponse({ error: "Code has already been claimed" }, 409);
     }
 
-    // Determine whether this is the user's first unlock of this catalog item
-    const existingUnlock = await env.DB.prepare(
-      "SELECT 1 FROM pulls WHERE user_id = ? AND catalog_item_id = ? LIMIT 1"
-    ).bind(targetUserId, rolledItem.id).first();
-    const isNewUnlock = existingUnlock ? 0 : 1;
-
-    // Record pull in ledger
-    await env.DB.prepare(
-      `INSERT INTO pulls (id, user_id, claim_code, catalog_item_id, rarity, is_new_unlock, created_at_utc, day_key)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-    ).bind(
-      pullId,
+    const { item: rolledItem, pull } = await executePullForUser(
+      env.DB,
       targetUserId,
       code,
-      rolledItem.id,
-      rolledItem.rarity,
-      isNewUnlock,
       nowUtc,
-      dayKey
-    ).run();
+      dayKey,
+      pullId
+    );
 
     return createJsonResponse({
       success: true,
       userId: targetUserId,
       item: rolledItem,
-      pull: {
-        id: pullId,
-        claim_code: code,
-        catalog_item_id: rolledItem.id,
-        rarity: rolledItem.rarity,
-        is_new_unlock: isNewUnlock,
-        created_at_utc: nowUtc
-      }
+      pull
     }, 200);
   } catch (err) {
     console.error("Worker Error:", err);
     return createJsonResponse({ error: "Internal Server Error" }, 500);
   }
+}
+
+async function handleDailyFreePull(request, env) {
+  try {
+    const authResult = await verifyFirebaseToken(request, env);
+    if (!authResult.provided || !authResult.ok) {
+      return createJsonResponse(
+        { error: authResult.error || "Sign in with a registered account to claim your daily free pull." },
+        authResult.status || 401
+      );
+    }
+
+    if (authResult.claims.isAnonymous) {
+      return createJsonResponse(
+        { error: "Sign in with Google or Email to claim your daily free pull." },
+        403
+      );
+    }
+
+    const userRecord = await upsertUserFromClaims(env.DB, authResult.claims);
+    const { nowUtc, dayKey, nextResetUtc } = getUtcDayInfo();
+    const pullId = `pull_${crypto.randomUUID()}`;
+
+    const claimInsert = await env.DB.prepare(
+      `INSERT OR IGNORE INTO daily_free_claims (user_id, day_key, pull_id, claimed_at_utc)
+       VALUES (?, ?, ?, ?)`
+    ).bind(userRecord.id, dayKey, pullId, nowUtc).run();
+
+    if (!claimInsert.meta?.changes) {
+      return createJsonResponse(
+        { error: "Daily free pull already claimed today. Come back after UTC midnight!" },
+        409
+      );
+    }
+
+    let pullResult;
+    try {
+      pullResult = await executePullForUser(
+        env.DB,
+        userRecord.id,
+        "DAILY_FREE",
+        nowUtc,
+        dayKey,
+        pullId
+      );
+    } catch (pullErr) {
+      await env.DB.prepare(
+        "DELETE FROM daily_free_claims WHERE user_id = ? AND day_key = ? AND pull_id = ?"
+      ).bind(userRecord.id, dayKey, pullId).run().catch(() => {});
+      throw pullErr;
+    }
+
+    return createJsonResponse({
+      success: true,
+      userId: userRecord.id,
+      item: pullResult.item,
+      pull: pullResult.pull,
+      dailyFreePull: {
+        eligible: true,
+        available: false,
+        claimedToday: true,
+        nextResetUtc
+      }
+    }, 200);
+  } catch (err) {
+    console.error("Daily Free Pull Error:", err);
+    return createJsonResponse({ error: "Internal Server Error" }, 500);
+  }
+}
+
+function getUtcDayInfo(date = new Date()) {
+  const nowUtc = date.toISOString();
+  const dayKey = nowUtc.split("T")[0];
+  const nextMidnightMs = Date.UTC(
+    date.getUTCFullYear(),
+    date.getUTCMonth(),
+    date.getUTCDate() + 1,
+    0, 0, 0, 0
+  );
+  return {
+    nowUtc,
+    dayKey,
+    nextResetUtc: new Date(nextMidnightMs).toISOString()
+  };
+}
+
+async function getDailyFreePullStatus(db, userRecord) {
+  const { dayKey, nextResetUtc } = getUtcDayInfo();
+  const eligible = Boolean(
+    userRecord && userRecord.firebase_uid && !userRecord.is_anonymous
+  );
+
+  if (!eligible) {
+    return {
+      eligible: false,
+      available: false,
+      claimedToday: false,
+      nextResetUtc
+    };
+  }
+
+  const existingClaim = await db.prepare(
+    "SELECT 1 FROM daily_free_claims WHERE user_id = ? AND day_key = ? LIMIT 1"
+  ).bind(userRecord.id, dayKey).first();
+
+  const claimedToday = Boolean(existingClaim);
+  return {
+    eligible: true,
+    available: !claimedToday,
+    claimedToday,
+    nextResetUtc
+  };
+}
+
+async function executePullForUser(db, targetUserId, claimCodeLabel, nowUtc, dayKey, pullId) {
+  // Check pity count (recent consecutive common pulls)
+  const recentPulls = await db.prepare(
+    "SELECT rarity FROM pulls WHERE user_id = ? ORDER BY created_at_utc DESC LIMIT ?"
+  ).bind(targetUserId, PITY_THRESHOLD).all();
+
+  const currentPity = computePityCount(recentPulls?.results || []);
+  const guaranteedHighTier = currentPity >= PITY_THRESHOLD - 1;
+  const pool = guaranteedHighTier
+    ? catalog.items.filter((item) => item.rarity === "rare" || item.rarity === "secret")
+    : catalog.items;
+
+  // Roll item using CSPRNG against catalog weights
+  const rolledItem = rollItem(pool.length > 0 ? pool : catalog.items);
+
+  // Determine whether this is the user's first unlock of this catalog item
+  const existingUnlock = await db.prepare(
+    "SELECT 1 FROM pulls WHERE user_id = ? AND catalog_item_id = ? LIMIT 1"
+  ).bind(targetUserId, rolledItem.id).first();
+  const isNewUnlock = existingUnlock ? 0 : 1;
+
+  // Record pull in ledger
+  await db.prepare(
+    `INSERT INTO pulls (id, user_id, claim_code, catalog_item_id, rarity, is_new_unlock, created_at_utc, day_key)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+  ).bind(
+    pullId,
+    targetUserId,
+    claimCodeLabel,
+    rolledItem.id,
+    rolledItem.rarity,
+    isNewUnlock,
+    nowUtc,
+    dayKey
+  ).run();
+
+  return {
+    item: rolledItem,
+    pull: {
+      id: pullId,
+      claim_code: claimCodeLabel,
+      catalog_item_id: rolledItem.id,
+      rarity: rolledItem.rarity,
+      is_new_unlock: isNewUnlock,
+      created_at_utc: nowUtc
+    }
+  };
 }
 
 function computePityCount(pulls) {

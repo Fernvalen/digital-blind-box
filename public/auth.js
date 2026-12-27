@@ -48,6 +48,16 @@ export function clearPendingLegacyToken() {
   sessionStorage.removeItem(LEGACY_TOKEN_STORAGE_KEY);
 }
 
+function notifyAuthListeners(user) {
+  listeners.forEach((cb) => {
+    try {
+      cb(user);
+    } catch (err) {
+      console.error("Auth listener error:", err);
+    }
+  });
+}
+
 async function ensureAuthSdk() {
   if (!isFirebaseConfigured()) {
     throw new Error("Firebase is not configured yet. Fill in FIREBASE_CONFIG in public/auth.js.");
@@ -79,13 +89,7 @@ async function ensureAuthSdk() {
           await profileSyncPromise.catch(() => {});
         }
         currentUser = user || null;
-        listeners.forEach((cb) => {
-          try {
-            cb(currentUser);
-          } catch (err) {
-            console.error("Auth listener error:", err);
-          }
-        });
+        notifyAuthListeners(currentUser);
       });
 
       return { auth, ...authMod };
@@ -174,10 +178,12 @@ export async function createAccountWithEmail(email, password, displayName = "") 
 export async function signInWithGoogle() {
   const { auth, GoogleAuthProvider, signInWithPopup, signInWithRedirect } = await ensureAuthSdk();
   const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: "select_account" });
   try {
     const cred = await signInWithPopup(auth, provider);
     return cred.user;
   } catch (err) {
+    console.warn("signInWithGoogle error:", err?.code, err?.message);
     if (
       err?.code === "auth/popup-blocked" ||
       err?.code === "auth/operation-not-supported-in-this-environment"
@@ -196,13 +202,32 @@ export async function signInAsGuest() {
 }
 
 export async function linkGuestWithGoogle() {
-  const { GoogleAuthProvider, linkWithPopup, linkWithRedirect } = await ensureAuthSdk();
+  const {
+    auth,
+    GoogleAuthProvider,
+    linkWithPopup,
+    linkWithRedirect,
+    signInWithCredential
+  } = await ensureAuthSdk();
   if (!currentUser) throw new Error("No active session to link.");
   const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: "select_account" });
   try {
     const cred = await linkWithPopup(currentUser, provider);
+    await cred.user.getIdToken(true);
+    currentUser = cred.user;
+    notifyAuthListeners(currentUser);
     return cred.user;
   } catch (err) {
+    console.warn("linkGuestWithGoogle error:", err?.code, err?.message);
+    if (err?.code === "auth/credential-already-in-use") {
+      const existingCred = GoogleAuthProvider.credentialFromError(err);
+      if (existingCred) {
+        const signedIn = await signInWithCredential(auth, existingCred);
+        return signedIn.user;
+      }
+      return signInWithGoogle();
+    }
     if (
       err?.code === "auth/popup-blocked" ||
       err?.code === "auth/operation-not-supported-in-this-environment"
@@ -219,6 +244,9 @@ export async function linkGuestWithEmail(email, password) {
   if (!currentUser) throw new Error("No active session to link.");
   const credential = EmailAuthProvider.credential(email.trim(), password);
   const cred = await linkWithCredential(currentUser, credential);
+  await cred.user.getIdToken(true);
+  currentUser = cred.user;
+  notifyAuthListeners(currentUser);
   return cred.user;
 }
 
