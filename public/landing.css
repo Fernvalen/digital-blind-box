@@ -45,7 +45,7 @@ button.landing-nav-enter {
 
 .landing-hero {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1.5rem;
   align-items: center;
 }
@@ -55,6 +55,7 @@ button.landing-nav-enter {
   flex-direction: column;
   align-items: flex-start;
   gap: 0.75rem;
+  min-width: 0;
 }
 
 .landing-eyebrow {
@@ -114,13 +115,16 @@ button.landing-enter-btn:hover svg {
   flex-direction: column;
   gap: 0.75rem;
   padding: 1.1rem;
+  min-width: 0;
+  width: 100%;
 }
 
 .showcase-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: 0.5rem 0.75rem;
 }
 
 .showcase-header .stage-eyebrow {
@@ -129,11 +133,13 @@ button.landing-enter-btn:hover svg {
 
 .showcase-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.75rem;
 }
 
 .showcase-card {
+  container-type: inline-size;
+  min-width: 0;
   background: var(--bg-surface-elevated);
   border: 1px solid var(--border-color);
   border-radius: 0.95rem;
@@ -155,6 +161,7 @@ button.landing-enter-btn:hover svg {
 }
 
 .showcase-media {
+  width: 100%;
   aspect-ratio: 1 / 1;
   border-radius: 0.65rem;
   overflow: hidden;
@@ -172,26 +179,51 @@ button.landing-enter-btn:hover svg {
 }
 
 .showcase-meta {
+  margin-block-start: auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.35rem;
+  min-width: 0;
 }
 
 .showcase-rate {
   font-size: 0.75rem;
   font-weight: 700;
   color: var(--text-muted);
+  white-space: nowrap;
+}
+
+@container (inline-size < 140px) {
+  .showcase-card .rarity-tag {
+    padding: 0.2rem 0.48rem;
+    font-size: 0.62rem;
+    letter-spacing: 0.04em;
+  }
+
+  .showcase-rate {
+    font-size: 0.7rem;
+  }
+}
+
+@container (inline-size < 98px) {
+  .showcase-meta {
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.25rem;
+  }
 }
 
 /* Feature Strip */
 .landing-features {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
 }
 
 .feature-card.panel {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
@@ -241,12 +273,12 @@ button.landing-enter-btn:hover svg {
 
 @media (min-width: 860px) {
   .landing-hero {
-    grid-template-columns: 1.05fr 0.95fr;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
     gap: 2.5rem;
   }
 
   .landing-features {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 1.25rem;
   }
 }
@@ -254,6 +286,14 @@ button.landing-enter-btn:hover svg {
 @media (max-width: 520px) {
   .landing-topbar {
     padding: 0.85rem 1rem;
+  }
+
+  .landing-main {
+    padding-inline: 1rem;
+  }
+
+  .landing-showcase.panel {
+    padding: 0.85rem;
   }
 
   #landing-session-pill {
@@ -266,5 +306,6 @@ button.landing-enter-btn:hover svg {
 
   .showcase-card {
     padding: 0.45rem;
+    gap: 0.45rem;
   }
 }
