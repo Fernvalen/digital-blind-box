@@ -306,9 +306,6 @@ function enterApp(bypassAuthGate = false) {
     appShell.classList.remove('hidden');
   }
   window.scrollTo({ top: 0, behavior: 'instant' });
-  if (state.activeTab === 'UNBOX' && codeInput && !codeInput.disabled) {
-    codeInput.focus({ preventScroll: true });
-  }
 }
 
 function setAuthError(msg) {
@@ -366,9 +363,6 @@ function openAuthModal({ mode = 'signin', enterOnComplete = false } = {}) {
   }
 
   authModal.classList.remove('hidden');
-  if (authEmailInput) {
-    authEmailInput.focus();
-  }
 }
 
 function closeAuthModal() {
@@ -1217,7 +1211,6 @@ function resetForm() {
   renderDailyFreeCard();
   revealArea.classList.add('hidden');
   claimForm.classList.remove('hidden');
-  codeInput.focus();
 }
 
 let dailyFreeCountdownTimer = null;
