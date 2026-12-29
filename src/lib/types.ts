@@ -77,12 +77,17 @@ export interface ArenaDailyXp {
   timeZone: string;
 }
 
+export interface ArenaFeatureFlags {
+  dailyArenaRewards: boolean;
+}
+
 export interface ArenaStatusResponse {
   guest: boolean;
+  features?: ArenaFeatureFlags;
   starPoints: number;
   defaultAvatarId: string | null;
   unlockedItemIds: string[];
-  dailyXp: ArenaDailyXp;
+  dailyXp: ArenaDailyXp | null;
   bestScores: Record<string, number>;
   games: ArenaGameInfo[];
 }
@@ -90,6 +95,7 @@ export interface ArenaStatusResponse {
 export interface ArenaSubmitResponse {
   success?: boolean;
   error?: string;
+  features?: ArenaFeatureFlags;
   scoreId?: string;
   gameId?: string;
   mode?: string;
@@ -101,5 +107,5 @@ export interface ArenaSubmitResponse {
   cappedByMode?: boolean;
   cappedByGlobal?: boolean;
   starPoints?: number;
-  dailyXp?: ArenaDailyXp;
+  dailyXp?: ArenaDailyXp | null;
 }

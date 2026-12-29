@@ -204,6 +204,7 @@ export default function ArenaApp() {
   }, []);
 
   const isGuest = !arenaStatus || arenaStatus.guest;
+  const dailyRewardsEnabled = Boolean(arenaStatus?.features?.dailyArenaRewards);
   const unlockedSet = useMemo(
     () => new Set(arenaStatus?.unlockedItemIds || []),
     [arenaStatus]
@@ -327,7 +328,7 @@ export default function ArenaApp() {
         </a>
 
         <div className="flex items-center gap-2">
-          {!isGuest && (
+          {!isGuest && dailyRewardsEnabled && (
             <span className="pill pill-accent" title="Lifetime Star Points">
               ★ {(arenaStatus?.starPoints ?? 0).toLocaleString()} pts
             </span>
@@ -366,8 +367,9 @@ export default function ArenaApp() {
             equippedAvatar={equippedAvatar}
             avatarLocked={avatarLocked}
             isGuest={isGuest}
+            dailyRewardsEnabled={dailyRewardsEnabled}
             bestScore={arenaStatus?.bestScores?.cosmic_match ?? 0}
-            dailyXp={dailyXp ?? null}
+            dailyXp={dailyRewardsEnabled ? (dailyXp ?? null) : null}
             onExit={() => setActiveGameId(null)}
             onSwitchAvatar={() => {
               setActiveGameId(null);
@@ -378,7 +380,12 @@ export default function ArenaApp() {
         ) : (
           <>
             {/* Companion + Daily XP Overview */}
-            <section className="grid grid-cols-1 gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+            <section
+              className={[
+                'grid grid-cols-1 gap-5',
+                dailyRewardsEnabled ? 'md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]' : ''
+              ].join(' ')}
+            >
               <div className="panel flex items-center gap-4 p-5">
                 <div className="relative h-24 w-24 shrink-0 overflow-hidden rounded-2xl border border-line bg-white">
                   {equippedAvatar?.poster && (
@@ -417,7 +424,9 @@ export default function ArenaApp() {
                   </h1>
                   <p className="mt-0.5 text-[0.82rem] text-muted">
                     {isGuest
-                      ? 'Guest preview — sign in to unlock figurine selection and save your Star Points.'
+                      ? dailyRewardsEnabled
+                        ? 'Guest preview — sign in to unlock figurine selection and save your Star Points.'
+                        : 'Guest preview — sign in to unlock figurine selection and save your high scores.'
                       : unlockedItems.length === 0
                         ? 'Unbox your first figurine to unlock companion selection.'
                         : `${unlockedItems.length} unlocked figurine${unlockedItems.length === 1 ? '' : 's'} available.`}
@@ -452,45 +461,47 @@ export default function ArenaApp() {
                 </div>
               </div>
 
-              <div className="panel flex flex-col justify-between gap-3 p-5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <div className="text-[0.72rem] font-bold uppercase tracking-[0.06em] text-sub">
-                      Daily Arena Rewards
+              {dailyRewardsEnabled && (
+                <div className="panel flex flex-col justify-between gap-3 p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="text-[0.72rem] font-bold uppercase tracking-[0.06em] text-sub">
+                        Daily Arena Rewards
+                      </div>
+                      <div className="mt-0.5 text-lg font-bold tracking-tight">
+                        Daily XP: {(dailyXp?.earned ?? 0).toLocaleString()} / {(dailyXp?.cap ?? 3000).toLocaleString()}
+                      </div>
                     </div>
-                    <div className="mt-0.5 text-lg font-bold tracking-tight">
-                      Daily XP: {(dailyXp?.earned ?? 0).toLocaleString()} / {(dailyXp?.cap ?? 3000).toLocaleString()}
-                    </div>
-                  </div>
-                  <span
-                    className={[
-                      'pill',
-                      !isGuest && dailyXp?.bonusAvailable ? 'pill-accent' : 'pill-muted'
-                    ].join(' ')}
-                  >
-                    {isGuest
-                      ? 'Sign In for XP'
-                      : dailyXp?.bonusAvailable
-                        ? `+${dailyXp.bonusAmount} First Win Bonus`
-                        : 'Daily Bonus Claimed'}
-                  </span>
-                </div>
-
-                <div>
-                  <div className="h-2.5 w-full overflow-hidden rounded-full border border-line bg-input">
-                    <div
-                      className="h-full rounded-full bg-linear-to-r from-accent-indigo to-accent-gold transition-[width] duration-350"
-                      style={{ width: `${globalPct}%` }}
-                    />
-                  </div>
-                  <div className="mt-2 flex flex-wrap justify-between gap-2 text-[0.78rem] text-muted">
-                    <span>Solo Arena: {soloEarned.toLocaleString()} / {soloCap.toLocaleString()} XP</span>
-                    <span>
-                      Resets at {dailyXp?.timeZone && dailyXp.timeZone !== 'UTC' ? `${dailyXp.timeZone} midnight` : 'UTC midnight'}
+                    <span
+                      className={[
+                        'pill',
+                        !isGuest && dailyXp?.bonusAvailable ? 'pill-accent' : 'pill-muted'
+                      ].join(' ')}
+                    >
+                      {isGuest
+                        ? 'Sign In for XP'
+                        : dailyXp?.bonusAvailable
+                          ? `+${dailyXp.bonusAmount} First Win Bonus`
+                          : 'Daily Bonus Claimed'}
                     </span>
                   </div>
+
+                  <div>
+                    <div className="h-2.5 w-full overflow-hidden rounded-full border border-line bg-input">
+                      <div
+                        className="h-full rounded-full bg-linear-to-r from-accent-indigo to-accent-gold transition-[width] duration-350"
+                        style={{ width: `${globalPct}%` }}
+                      />
+                    </div>
+                    <div className="mt-2 flex flex-wrap justify-between gap-2 text-[0.78rem] text-muted">
+                      <span>Solo Arena: {soloEarned.toLocaleString()} / {soloCap.toLocaleString()} XP</span>
+                      <span>
+                        Resets at {dailyXp?.timeZone && dailyXp.timeZone !== 'UTC' ? `${dailyXp.timeZone} midnight` : 'UTC midnight'}
+                      </span>
+                    </div>
+                  </div>
                 </div>
-              </div>
+              )}
             </section>
 
             {feedback && (
@@ -567,9 +578,11 @@ export default function ArenaApp() {
             <section>
               <div className="mb-3 flex items-center justify-between">
                 <h2 className="text-lg font-bold tracking-tight">Games</h2>
-                <span className="text-[0.8rem] text-muted">
-                  Mode caps keep daily Star Points fair across solo &amp; future rooms
-                </span>
+                {dailyRewardsEnabled && (
+                  <span className="text-[0.8rem] text-muted">
+                    Mode caps keep daily Star Points fair across solo &amp; future rooms
+                  </span>
+                )}
               </div>
               <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                 {(arenaStatus?.games || []).map((game) => {

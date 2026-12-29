@@ -4,6 +4,7 @@ import {
   GLOBAL_DAILY_XP_CAP,
   DAILY_FIRST_WIN_BONUS,
   MODE_CAPS,
+  isDailyArenaRewardsEnabled,
   validateArenaSubmission,
   computeBaseXpForScore,
   calculatePointsAward,
@@ -92,4 +93,34 @@ test('isAvatarUnlocked checks Set and Array memberships safely', () => {
   assert.equal(isAvatarUnlocked('b', ['a', 'b']), true);
   assert.equal(isAvatarUnlocked('', ['a', 'b']), false);
   assert.equal(isAvatarUnlocked('a', null), false);
+});
+
+test('isDailyArenaRewardsEnabled parses truthy values and fails closed', () => {
+  assert.equal(isDailyArenaRewardsEnabled({ FEATURE_DAILY_ARENA_REWARDS: 'true' }), true);
+  assert.equal(isDailyArenaRewardsEnabled({ FEATURE_DAILY_ARENA_REWARDS: 'TRUE' }), true);
+  assert.equal(isDailyArenaRewardsEnabled({ FEATURE_DAILY_ARENA_REWARDS: '1' }), true);
+  assert.equal(isDailyArenaRewardsEnabled({ FEATURE_DAILY_ARENA_REWARDS: 'yes' }), true);
+  assert.equal(isDailyArenaRewardsEnabled({ FEATURE_DAILY_ARENA_REWARDS: 'on' }), true);
+  assert.equal(isDailyArenaRewardsEnabled({ FEATURE_DAILY_ARENA_REWARDS: 'false' }), false);
+  assert.equal(isDailyArenaRewardsEnabled({ FEATURE_DAILY_ARENA_REWARDS: '0' }), false);
+  assert.equal(isDailyArenaRewardsEnabled({ FEATURE_DAILY_ARENA_REWARDS: '' }), false);
+  assert.equal(isDailyArenaRewardsEnabled({}), false);
+  assert.equal(isDailyArenaRewardsEnabled(undefined), false);
+});
+
+test('calculatePointsAward returns zero when daily rewards feature flag is disabled', () => {
+  const paused = calculatePointsAward({
+    gameId: 'cosmic_match',
+    mode: 'solo',
+    score: 1500,
+    modeEarnedToday: 0,
+    globalEarnedToday: 0,
+    claimedDailyBonus: false,
+    rewardsEnabled: false
+  });
+  assert.equal(paused.baseAwarded, 0);
+  assert.equal(paused.bonusAwarded, 0);
+  assert.equal(paused.totalAwarded, 0);
+  assert.equal(paused.cappedByMode, false);
+  assert.equal(paused.cappedByGlobal, false);
 });

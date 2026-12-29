@@ -14,6 +14,7 @@ interface CosmicMatchProps {
   equippedAvatar: CatalogItem | null;
   avatarLocked: boolean;
   isGuest: boolean;
+  dailyRewardsEnabled: boolean;
   bestScore: number;
   dailyXp: ArenaDailyXp | null;
   onExit: () => void;
@@ -72,6 +73,7 @@ export default function CosmicMatch({
   equippedAvatar,
   avatarLocked,
   isGuest,
+  dailyRewardsEnabled,
   bestScore,
   dailyXp,
   onExit,
@@ -258,7 +260,9 @@ export default function CosmicMatch({
 
       {isGuest && (
         <div className="rounded-xl border border-line-strong bg-surface-elevated px-4 py-3 text-[0.85rem] text-sub">
-          Playing as Guest — you can play full matches right away, but high scores and Daily XP are only saved for signed-in collectors.{' '}
+          {dailyRewardsEnabled
+            ? 'Playing as Guest — you can play full matches right away, but high scores and Daily XP are only saved for signed-in collectors. '
+            : 'Playing as Guest — you can play full matches right away, but high scores are only saved for signed-in collectors. '}
           <a href="/app" className="font-semibold text-accent-gold underline">
             Sign in in Collector App
           </a>
@@ -322,13 +326,15 @@ export default function CosmicMatch({
             )}
           </p>
 
-          {!isGuest && (
+          {!isGuest && (submitting || submitError || (dailyRewardsEnabled && submitResult)) && (
             <div className="w-full rounded-xl border border-line bg-surface-elevated p-4 text-left">
               {submitting ? (
-                <div className="text-center text-[0.88rem] text-muted">Syncing score &amp; Star Points...</div>
+                <div className="text-center text-[0.88rem] text-muted">
+                  {dailyRewardsEnabled ? 'Syncing score & Star Points...' : 'Saving score...'}
+                </div>
               ) : submitError ? (
                 <div className="text-center text-[0.88rem] text-accent-red">{submitError}</div>
-              ) : submitResult ? (
+              ) : dailyRewardsEnabled && submitResult ? (
                 <div className="flex flex-col gap-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-[0.88rem] font-semibold text-main">

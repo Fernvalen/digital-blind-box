@@ -59,6 +59,14 @@ export function listArenaGames() {
 }
 
 /**
+ * Returns true only when FEATURE_DAILY_ARENA_REWARDS is explicitly enabled in env.
+ */
+export function isDailyArenaRewardsEnabled(env) {
+  const raw = String(env?.FEATURE_DAILY_ARENA_REWARDS ?? '').trim().toLowerCase();
+  return raw === 'true' || raw === '1' || raw === 'yes' || raw === 'on';
+}
+
+/**
  * Validates a score submission payload from the client.
  */
 export function validateArenaSubmission(payload) {
@@ -124,15 +132,30 @@ export function calculatePointsAward({
   score,
   modeEarnedToday = 0,
   globalEarnedToday = 0,
-  claimedDailyBonus = false
+  claimedDailyBonus = false,
+  rewardsEnabled = true
 }) {
   const modeConfig = MODE_CAPS[mode] || MODE_CAPS.solo;
+  const safeModeEarned = Math.max(0, Number(modeEarnedToday) || 0);
+  const safeGlobalEarned = Math.max(0, Number(globalEarnedToday) || 0);
+
+  if (!rewardsEnabled) {
+    return {
+      baseAwarded: 0,
+      bonusAwarded: 0,
+      totalAwarded: 0,
+      modeCap: modeConfig.dailyCap,
+      modeEarnedAfter: safeModeEarned,
+      globalCap: GLOBAL_DAILY_XP_CAP,
+      globalEarnedAfter: safeGlobalEarned,
+      cappedByMode: false,
+      cappedByGlobal: false
+    };
+  }
+
   const rawBase = computeBaseXpForScore(gameId, score);
   const multiplier = typeof modeConfig.xpMultiplier === 'number' ? modeConfig.xpMultiplier : 1;
   const adjustedBase = Math.round(rawBase * multiplier);
-
-  const safeModeEarned = Math.max(0, Number(modeEarnedToday) || 0);
-  const safeGlobalEarned = Math.max(0, Number(globalEarnedToday) || 0);
 
   const remainingModeCap = Math.max(0, modeConfig.dailyCap - safeModeEarned);
   const remainingGlobalCap = Math.max(0, GLOBAL_DAILY_XP_CAP - safeGlobalEarned);

@@ -13,6 +13,7 @@ import {
   DAILY_FIRST_WIN_BONUS,
   MODE_CAPS,
   listArenaGames,
+  isDailyArenaRewardsEnabled,
   validateArenaSubmission,
   calculatePointsAward,
   isAvatarUnlocked
@@ -461,38 +462,70 @@ async function executePullForUser(db, targetUserId, claimCodeLabel, nowUtc, dayK
   };
 }
 
-async function getArenaSnapshot(db, userRecord, userTimeZone) {
+async function getArenaSnapshot(db, userRecord, userTimeZone, rewardsEnabled) {
   const { dayKey, nextResetUtc, timeZone } = getDayInfoForTimezone(userTimeZone);
   const games = listArenaGames();
+  const features = { dailyArenaRewards: rewardsEnabled };
 
   if (!userRecord) {
     return {
       guest: true,
+      features,
       starPoints: 0,
       defaultAvatarId: null,
       unlockedItemIds: [],
-      dailyXp: {
-        earned: 0,
-        cap: GLOBAL_DAILY_XP_CAP,
-        bonusAvailable: false,
-        bonusAmount: DAILY_FIRST_WIN_BONUS,
-        modeEarned: { solo: 0 },
-        modeCap: { solo: MODE_CAPS.solo.dailyCap },
-        nextResetUtc,
-        timeZone
-      },
+      dailyXp: rewardsEnabled
+        ? {
+            earned: 0,
+            cap: GLOBAL_DAILY_XP_CAP,
+            bonusAvailable: false,
+            bonusAmount: DAILY_FIRST_WIN_BONUS,
+            modeEarned: { solo: 0 },
+            modeCap: { solo: MODE_CAPS.solo.dailyCap },
+            nextResetUtc,
+            timeZone
+          }
+        : null,
       bestScores: {},
       games
     };
   }
 
-  const [userMeta, unlockedResult, todayTotalsResult, bonusRow, bestScoresResult] = await Promise.all([
+  const [userMeta, unlockedResult, bestScoresResult] = await Promise.all([
     db.prepare("SELECT star_points, default_avatar_id FROM users WHERE id = ?")
       .bind(userRecord.id)
       .first(),
     db.prepare("SELECT DISTINCT catalog_item_id FROM pulls WHERE user_id = ?")
       .bind(userRecord.id)
       .all(),
+    db.prepare(
+      `SELECT game_id, MAX(score) AS best_score
+       FROM arena_scores
+       WHERE user_id = ?
+       GROUP BY game_id`
+    ).bind(userRecord.id).all()
+  ]);
+
+  const unlockedItemIds = (unlockedResult?.results || []).map((row) => row.catalog_item_id);
+  const bestScores = {};
+  for (const row of bestScoresResult?.results || []) {
+    bestScores[row.game_id] = Number(row.best_score) || 0;
+  }
+
+  if (!rewardsEnabled) {
+    return {
+      guest: false,
+      features,
+      starPoints: 0,
+      defaultAvatarId: userMeta?.default_avatar_id || null,
+      unlockedItemIds,
+      dailyXp: null,
+      bestScores,
+      games
+    };
+  }
+
+  const [todayTotalsResult, bonusRow] = await Promise.all([
     db.prepare(
       `SELECT mode, COALESCE(SUM(star_points_awarded), 0) AS total_xp
        FROM arena_scores
@@ -503,16 +536,9 @@ async function getArenaSnapshot(db, userRecord, userTimeZone) {
       `SELECT 1 FROM arena_scores
        WHERE user_id = ? AND day_key = ? AND is_daily_bonus = 1
        LIMIT 1`
-    ).bind(userRecord.id, dayKey).first(),
-    db.prepare(
-      `SELECT game_id, MAX(score) AS best_score
-       FROM arena_scores
-       WHERE user_id = ?
-       GROUP BY game_id`
-    ).bind(userRecord.id).all()
+    ).bind(userRecord.id, dayKey).first()
   ]);
 
-  const unlockedItemIds = (unlockedResult?.results || []).map((row) => row.catalog_item_id);
   const modeEarned = { solo: 0 };
   let globalEarned = 0;
 
@@ -522,13 +548,9 @@ async function getArenaSnapshot(db, userRecord, userTimeZone) {
     globalEarned += amount;
   }
 
-  const bestScores = {};
-  for (const row of bestScoresResult?.results || []) {
-    bestScores[row.game_id] = Number(row.best_score) || 0;
-  }
-
   return {
     guest: false,
+    features,
     starPoints: Number(userMeta?.star_points) || 0,
     defaultAvatarId: userMeta?.default_avatar_id || null,
     unlockedItemIds,
@@ -553,7 +575,8 @@ async function handleArenaStatus(request, url, env) {
     if (!resolved.ok) return resolved.response;
 
     const userTimeZone = resolveUserTimeZone(resolved.user, request);
-    const snapshot = await getArenaSnapshot(env.DB, resolved.user, userTimeZone);
+    const rewardsEnabled = isDailyArenaRewardsEnabled(env);
+    const snapshot = await getArenaSnapshot(env.DB, resolved.user, userTimeZone, rewardsEnabled);
     return createJsonResponse(snapshot, 200);
   } catch (err) {
     console.error("Arena Status Error:", err);
@@ -615,36 +638,41 @@ async function handleArenaSubmit(request, url, env) {
     }
 
     const { gameId, mode, score, avatarItemId } = validation.value;
+    const rewardsEnabled = isDailyArenaRewardsEnabled(env);
     const userTimeZone = resolveUserTimeZone(resolved.user, request);
     const { nowUtc, dayKey, nextResetUtc, timeZone } = getDayInfoForTimezone(userTimeZone);
 
-    // Fetch current day totals and unlocked items
-    const [unlockedResult, todayTotalsResult, bonusRow] = await Promise.all([
-      env.DB.prepare("SELECT DISTINCT catalog_item_id FROM pulls WHERE user_id = ?")
-        .bind(resolved.user.id)
-        .all(),
-      env.DB.prepare(
-        `SELECT mode, COALESCE(SUM(star_points_awarded), 0) AS total_xp
-         FROM arena_scores
-         WHERE user_id = ? AND day_key = ?
-         GROUP BY mode`
-      ).bind(resolved.user.id, dayKey).all(),
-      env.DB.prepare(
-        `SELECT 1 FROM arena_scores
-         WHERE user_id = ? AND day_key = ? AND is_daily_bonus = 1
-         LIMIT 1`
-      ).bind(resolved.user.id, dayKey).first()
-    ]);
-
+    const unlockedResult = await env.DB.prepare(
+      "SELECT DISTINCT catalog_item_id FROM pulls WHERE user_id = ?"
+    ).bind(resolved.user.id).all();
     const unlockedIds = new Set((unlockedResult?.results || []).map((r) => r.catalog_item_id));
     const safeAvatarId = avatarItemId && isAvatarUnlocked(avatarItemId, unlockedIds) ? avatarItemId : null;
 
     let modeEarnedToday = 0;
     let globalEarnedToday = 0;
-    for (const row of todayTotalsResult?.results || []) {
-      const amount = Number(row.total_xp) || 0;
-      globalEarnedToday += amount;
-      if (row.mode === mode) modeEarnedToday = amount;
+    let claimedDailyBonus = false;
+
+    if (rewardsEnabled) {
+      const [todayTotalsResult, bonusRow] = await Promise.all([
+        env.DB.prepare(
+          `SELECT mode, COALESCE(SUM(star_points_awarded), 0) AS total_xp
+           FROM arena_scores
+           WHERE user_id = ? AND day_key = ?
+           GROUP BY mode`
+        ).bind(resolved.user.id, dayKey).all(),
+        env.DB.prepare(
+          `SELECT 1 FROM arena_scores
+           WHERE user_id = ? AND day_key = ? AND is_daily_bonus = 1
+           LIMIT 1`
+        ).bind(resolved.user.id, dayKey).first()
+      ]);
+
+      for (const row of todayTotalsResult?.results || []) {
+        const amount = Number(row.total_xp) || 0;
+        globalEarnedToday += amount;
+        if (row.mode === mode) modeEarnedToday = amount;
+      }
+      claimedDailyBonus = Boolean(bonusRow);
     }
 
     const award = calculatePointsAward({
@@ -653,42 +681,51 @@ async function handleArenaSubmit(request, url, env) {
       score,
       modeEarnedToday,
       globalEarnedToday,
-      claimedDailyBonus: Boolean(bonusRow)
+      claimedDailyBonus,
+      rewardsEnabled
     });
 
     const scoreId = `arena_${crypto.randomUUID()}`;
     const isDailyBonus = award.bonusAwarded > 0 ? 1 : 0;
 
-    await env.DB.batch([
-      env.DB.prepare(
-        `INSERT INTO arena_scores (
-           id, user_id, game_id, mode, score, star_points_awarded,
-           is_daily_bonus, avatar_item_id, day_key, created_at_utc
-         )
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      ).bind(
-        scoreId,
-        resolved.user.id,
-        gameId,
-        mode,
-        score,
-        award.totalAwarded,
-        isDailyBonus,
-        safeAvatarId,
-        dayKey,
-        nowUtc
-      ),
-      env.DB.prepare(
-        `UPDATE users
-         SET star_points = COALESCE(star_points, 0) + ?, updated_at_utc = ?
-         WHERE id = ?`
-      ).bind(award.totalAwarded, nowUtc, resolved.user.id)
-    ]);
+    const insertScoreStmt = env.DB.prepare(
+      `INSERT INTO arena_scores (
+         id, user_id, game_id, mode, score, star_points_awarded,
+         is_daily_bonus, avatar_item_id, day_key, created_at_utc
+       )
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).bind(
+      scoreId,
+      resolved.user.id,
+      gameId,
+      mode,
+      score,
+      award.totalAwarded,
+      isDailyBonus,
+      safeAvatarId,
+      dayKey,
+      nowUtc
+    );
+
+    if (rewardsEnabled && award.totalAwarded > 0) {
+      await env.DB.batch([
+        insertScoreStmt,
+        env.DB.prepare(
+          `UPDATE users
+           SET star_points = COALESCE(star_points, 0) + ?, updated_at_utc = ?
+           WHERE id = ?`
+        ).bind(award.totalAwarded, nowUtc, resolved.user.id)
+      ]);
+    } else {
+      await insertScoreStmt.run();
+    }
 
     const [updatedUser, bestRow] = await Promise.all([
-      env.DB.prepare("SELECT star_points FROM users WHERE id = ?")
-        .bind(resolved.user.id)
-        .first(),
+      rewardsEnabled
+        ? env.DB.prepare("SELECT star_points FROM users WHERE id = ?")
+            .bind(resolved.user.id)
+            .first()
+        : Promise.resolve(null),
       env.DB.prepare("SELECT MAX(score) AS best_score FROM arena_scores WHERE user_id = ? AND game_id = ?")
         .bind(resolved.user.id, gameId)
         .first()
@@ -696,6 +733,7 @@ async function handleArenaSubmit(request, url, env) {
 
     return createJsonResponse({
       success: true,
+      features: { dailyArenaRewards: rewardsEnabled },
       scoreId,
       gameId,
       mode,
@@ -706,17 +744,19 @@ async function handleArenaSubmit(request, url, env) {
       bonusAwarded: award.bonusAwarded,
       cappedByMode: award.cappedByMode,
       cappedByGlobal: award.cappedByGlobal,
-      starPoints: Number(updatedUser?.star_points) || 0,
-      dailyXp: {
-        earned: award.globalEarnedAfter,
-        cap: award.globalCap,
-        bonusAvailable: !bonusRow && award.bonusAwarded === 0,
-        bonusAmount: DAILY_FIRST_WIN_BONUS,
-        modeEarned: { [mode]: award.modeEarnedAfter },
-        modeCap: { [mode]: award.modeCap },
-        nextResetUtc,
-        timeZone
-      }
+      starPoints: rewardsEnabled ? Number(updatedUser?.star_points) || 0 : 0,
+      dailyXp: rewardsEnabled
+        ? {
+            earned: award.globalEarnedAfter,
+            cap: award.globalCap,
+            bonusAvailable: !claimedDailyBonus && award.bonusAwarded === 0,
+            bonusAmount: DAILY_FIRST_WIN_BONUS,
+            modeEarned: { [mode]: award.modeEarnedAfter },
+            modeCap: { [mode]: award.modeCap },
+            nextResetUtc,
+            timeZone
+          }
+        : null
     }, 200);
   } catch (err) {
     console.error("Arena Submit Error:", err);
