@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { formatClaimCode } from '../public/js/code-input.js';
+import { formatClaimCode } from '../src/lib/code-input.js';
 
 test('formatClaimCode formats raw and segmented codes cleanly', () => {
   assert.equal(formatClaimCode('boxalic5b8c66'), 'BOX-ALIC-5B8C66');

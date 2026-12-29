@@ -1,0 +1,44 @@
+---
+import { ClientRouter } from 'astro:transitions';
+import '../styles/global.css';
+
+interface Props {
+  title?: string;
+  description?: string;
+}
+
+const {
+  title = 'Celestial Snacks — Digital Blind Box',
+  description = 'Unbox Celestial Snack-Animals Series 1 zodiac figurines, track pity protection, and build your personal vault.'
+} = Astro.props;
+---
+
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content={description} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <title>{title}</title>
+    <ClientRouter />
+    <script is:inline>
+      (function () {
+        function syncTheme() {
+          try {
+            var stored = localStorage.getItem('cs_theme');
+            var theme = stored === 'light' ? 'light' : 'dark';
+            document.documentElement.setAttribute('data-theme', theme);
+          } catch (_) {
+            document.documentElement.setAttribute('data-theme', 'dark');
+          }
+        }
+        syncTheme();
+        document.addEventListener('astro:after-swap', syncTheme);
+      })();
+    </script>
+  </head>
+  <body>
+    <slot />
+  </body>
+</html>

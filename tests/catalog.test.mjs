@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const catalogPath = path.resolve('src/catalog.json');
+const catalogPath = path.resolve('worker/catalog.json');
 const assetsDir = path.resolve('public');
 
 test('catalog.json items have valid weights, rarities, and existing asset files', () => {

@@ -1,0 +1,31 @@
+---
+const features = [
+  {
+    icon: '✦',
+    title: '36 Collectible Designs',
+    desc: '12 zodiac signs across Common, Elemental Rare, and Secret Chase editions.'
+  },
+  {
+    icon: '🎁',
+    title: '10-Pull Pity Protection',
+    desc: 'Every 10th pull without a Rare or Secret drop guarantees a Rare or Secret figurine.'
+  },
+  {
+    icon: '◈',
+    title: 'Personal Vault & History',
+    desc: 'Track unlocked figurines, duplicate counts, and full-screen media inspection.'
+  }
+];
+---
+
+<section id="landing-features" class="grid grid-cols-1 gap-4 min-[860px]:grid-cols-3 min-[860px]:gap-5" aria-label="Collection highlights">
+  {features.map((feature) => (
+    <article class="panel flex min-w-0 flex-col gap-1.5 p-4.5">
+      <div class="mb-0.5 flex h-8 w-8 items-center justify-center rounded-[0.65rem] border border-accent-indigo/30 bg-accent-indigo/15 text-[0.98rem] text-sub" aria-hidden="true">
+        {feature.icon}
+      </div>
+      <h2 class="text-base font-bold tracking-tight">{feature.title}</h2>
+      <p class="text-[0.85rem] leading-relaxed text-muted">{feature.desc}</p>
+    </article>
+  ))}
+</section>

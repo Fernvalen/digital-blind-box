@@ -10,7 +10,7 @@ import {
   computePityCount,
   selectPullPool,
   rollItem
-} from '../src/game.js';
+} from '../worker/game.js';
 
 test('computePityCount counts consecutive leading common pulls', () => {
   assert.equal(computePityCount([]), 0);

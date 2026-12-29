@@ -2,26 +2,41 @@
   "name": "digital-blind-box",
   "version": "1.0.0",
   "description": "",
-  "main": "src/worker.js",
+  "main": "worker/worker.js",
   "scripts": {
     "test": "node --test",
-    "dev": "wrangler dev",
+    "build": "astro build",
+    "dev:ui": "astro dev",
+    "dev": "npm run build && wrangler dev",
+    "typecheck": "tsc --noEmit",
     "db:init": "wrangler d1 execute blindbox-db --local --file=./schema.sql",
     "db:seed:users": "wrangler d1 execute blindbox-db --local --file=./seed_users.sql",
     "db:reset": "wrangler d1 execute blindbox-db --local --command=\"DROP TABLE IF EXISTS daily_free_claims; DROP TABLE IF EXISTS pulls; DROP TABLE IF EXISTS claim_codes; DROP TABLE IF EXISTS users;\" && npm run db:init && npm run db:seed:users",
     "db:urls": "node scripts/print-urls.mjs",
     "db:urls:remote": "node scripts/print-urls.mjs --remote",
     "dev:fresh": "npm run db:init && npm run db:seed:users && npm run dev",
-    "deploy": "wrangler deploy"
+    "deploy": "npm run build && wrangler deploy"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "module",
   "devDependencies": {
+    "@types/canvas-confetti": "^1.9.0",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "typescript": "^7.1.2",
     "wrangler": "^4.177.0"
   },
   "dependencies": {
-    "jose": "^6.3.1"
+    "@astrojs/react": "^7.1.0",
+    "@tailwindcss/vite": "^4.3.5",
+    "astro": "^7.4.1",
+    "canvas-confetti": "^1.9.4",
+    "firebase": "^13.5.1",
+    "jose": "^6.3.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwindcss": "^4.3.5"
   }
 }

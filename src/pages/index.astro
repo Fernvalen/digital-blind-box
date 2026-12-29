@@ -1,0 +1,101 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import LandingTopbar from '../components/landing/LandingTopbar.astro';
+import ShowcaseGrid from '../components/landing/ShowcaseGrid.astro';
+import FeatureStrip from '../components/landing/FeatureStrip.astro';
+---
+
+<BaseLayout title="Celestial Snacks — Digital Blind Box">
+  <div class="flex min-h-dvh flex-col">
+    <LandingTopbar />
+
+    <main class="mx-auto flex w-full max-w-[1120px] flex-1 flex-col justify-center gap-6 px-4 py-6 sm:px-5 min-[860px]:gap-7">
+      <section class="grid grid-cols-1 items-center gap-6 min-[860px]:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] min-[860px]:gap-10">
+        <div class="flex min-w-0 flex-col items-start gap-3">
+          <span class="pill pill-accent tracking-[0.03em]">Series 1 • 36 Zodiac Figurines</span>
+          <h1 class="landing-title-gradient text-[clamp(1.85rem,3.8vw,2.85rem)] font-extrabold leading-[1.08] tracking-[-0.03em]">
+            Unbox the Celestial Snack-Animals
+          </h1>
+          <p class="max-w-[52ch] text-[0.98rem] leading-relaxed text-muted">
+            Redeem your blind box code to reveal Common, Elemental Rare, and Secret Chase zodiac figurines—and build your cosmic collection.
+          </p>
+          <div class="mt-1 flex w-full flex-wrap items-center gap-3">
+            <a
+              id="enter-app-link"
+              href="/app"
+              class="btn-primary group inline-flex w-auto items-center justify-center gap-2 px-7 py-3.5 text-base no-underline"
+            >
+              <span id="enter-app-label">Enter Collection</span>
+              <svg class="h-[18px] w-[18px] transition-transform duration-150 group-hover:translate-x-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                <path d="M5 12h14"></path>
+                <path d="m12 5 7 7-7 7"></path>
+              </svg>
+            </a>
+          </div>
+        </div>
+
+        <ShowcaseGrid />
+      </section>
+
+      <FeatureStrip />
+    </main>
+
+    <footer class="mx-auto flex w-full max-w-[1120px] items-center justify-center border-t border-line px-5 py-3.5 text-center text-[0.85rem] text-muted">
+      <span>Celestial Snacks — Series 1 • Zodiac Collection</span>
+    </footer>
+  </div>
+
+  <script>
+    function initLanding() {
+      const sun = document.getElementById('landing-theme-icon-sun');
+      const moon = document.getElementById('landing-theme-icon-moon');
+      const toggleBtn = document.getElementById('landing-theme-toggle');
+      const sessionPill = document.getElementById('landing-session-pill');
+      const enterLink = document.getElementById('enter-app-link') as HTMLAnchorElement | null;
+
+      function syncThemeIcons() {
+        const theme = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+        sun?.classList.toggle('hidden', theme === 'dark');
+        moon?.classList.toggle('hidden', theme === 'light');
+      }
+
+      syncThemeIcons();
+
+      if (toggleBtn) {
+        toggleBtn.onclick = () => {
+          const current = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+          const next = current === 'dark' ? 'light' : 'dark';
+          document.documentElement.setAttribute('data-theme', next);
+          try {
+            localStorage.setItem('cs_theme', next);
+          } catch {
+            // Ignore storage restrictions
+          }
+          syncThemeIcons();
+        };
+      }
+
+      // Preserve legacy ?u=<token> links into sessionStorage and /app URL
+      const params = new URLSearchParams(window.location.search);
+      const token = params.get('u')?.trim();
+      if (token) {
+        try {
+          sessionStorage.setItem('cs_pending_legacy_token', token);
+        } catch {
+          // Ignore storage restrictions
+        }
+        if (enterLink) {
+          enterLink.href = `/app?u=${encodeURIComponent(token)}`;
+        }
+        if (sessionPill) {
+          sessionPill.textContent = 'Legacy Link Ready';
+          sessionPill.classList.remove('pill-muted');
+          sessionPill.classList.add('pill-accent');
+        }
+      }
+    }
+
+    initLanding();
+    document.addEventListener('astro:page-load', initLanding);
+  </script>
+</BaseLayout>

@@ -5,6 +5,10 @@ yarn-debug.log*
 yarn-error.log*
 package-lock.json.bak
 
+# --- Astro & TypeScript ---
+.astro/
+*.tsbuildinfo
+
 # --- Cloudflare Wrangler & Local D1 State ---
 .wrangler/
 state/

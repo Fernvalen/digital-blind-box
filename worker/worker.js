@@ -45,7 +45,18 @@ export default {
     // 3. Serve static assets for non-API GET / HEAD requests
     if (request.method === "GET" || request.method === "HEAD") {
       if (env.ASSETS) {
-        return env.ASSETS.fetch(request);
+        const assetResponse = await env.ASSETS.fetch(request);
+        const contentType = assetResponse.headers.get("Content-Type") || "";
+        if (contentType.includes("text/html")) {
+          const headers = new Headers(assetResponse.headers);
+          headers.set("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
+          return new Response(assetResponse.body, {
+            status: assetResponse.status,
+            statusText: assetResponse.statusText,
+            headers
+          });
+        }
+        return assetResponse;
       }
       return createJsonResponse({ error: "Static assets not configured" }, 500);
     }
