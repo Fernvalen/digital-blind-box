@@ -2,9 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   PITY_THRESHOLD,
+  TIMEZONE_CHANGE_COOLDOWN_MS,
   normalizeTimeZone,
   getDayInfoForTimezone,
   getUtcDayInfo,
+  canUpdateUserTimeZone,
   computePityCount,
   selectPullPool,
   rollItem
@@ -105,4 +107,27 @@ test('getDayInfoForTimezone handles DST spring-forward and fall-back days', () =
   const fallInfo = getDayInfoForTimezone('America/New_York', fallSample);
   assert.equal(fallInfo.dayKey, '2026-11-01');
   assert.equal(fallInfo.nextResetUtc, '2026-11-02T05:00:00.000Z');
+});
+
+test('canUpdateUserTimeZone enforces 24h cooldown between timezone changes', () => {
+  const baseTime = new Date('2026-12-28T19:00:00.000Z');
+  assert.equal(canUpdateUserTimeZone(null, 'America/New_York', null, baseTime), true);
+  assert.equal(canUpdateUserTimeZone('America/New_York', 'America/New_York', baseTime.toISOString(), baseTime), false);
+
+  // Within 24h -> blocked
+  const after23h = new Date(baseTime.getTime() + TIMEZONE_CHANGE_COOLDOWN_MS - 1000);
+  assert.equal(
+    canUpdateUserTimeZone('America/New_York', 'Asia/Tokyo', baseTime.toISOString(), after23h),
+    false
+  );
+
+  // At or after 24h -> allowed
+  const after24h = new Date(baseTime.getTime() + TIMEZONE_CHANGE_COOLDOWN_MS);
+  assert.equal(
+    canUpdateUserTimeZone('America/New_York', 'Asia/Tokyo', baseTime.toISOString(), after24h),
+    true
+  );
+
+  // Missing lastUpdatedAtUtc -> allowed once
+  assert.equal(canUpdateUserTimeZone('America/New_York', 'Asia/Tokyo', null, baseTime), true);
 });

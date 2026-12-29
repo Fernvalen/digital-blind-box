@@ -86,21 +86,44 @@ export async function upsertUserFromClaims(db, claims, timeZone = null) {
   const accountType = claims.isAnonymous ? "guest" : "registered";
   const newId = `usr_${claims.uid}`;
   const normalizedTz = typeof timeZone === "string" && timeZone.trim() ? timeZone.trim() : null;
+  const tzUpdatedAt = normalizedTz ? nowUtc : null;
 
   await db
     .prepare(
       `INSERT INTO users (
          id, firebase_uid, email, display_name, avatar_url,
-         account_type, is_anonymous, timezone, created_at_utc, updated_at_utc
+         account_type, is_anonymous, timezone, timezone_updated_at_utc,
+         created_at_utc, updated_at_utc
        )
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(firebase_uid) DO UPDATE SET
          email = COALESCE(excluded.email, users.email),
          display_name = COALESCE(excluded.display_name, users.display_name),
          avatar_url = COALESCE(excluded.avatar_url, users.avatar_url),
          account_type = excluded.account_type,
          is_anonymous = excluded.is_anonymous,
-         timezone = COALESCE(users.timezone, excluded.timezone),
+         timezone = CASE
+           WHEN excluded.timezone IS NULL THEN users.timezone
+           WHEN users.timezone IS NULL THEN excluded.timezone
+           WHEN users.timezone != excluded.timezone
+             AND (
+               users.timezone_updated_at_utc IS NULL
+               OR (julianday(excluded.updated_at_utc) - julianday(users.timezone_updated_at_utc)) >= 1.0
+             )
+             THEN excluded.timezone
+           ELSE users.timezone
+         END,
+         timezone_updated_at_utc = CASE
+           WHEN excluded.timezone IS NULL THEN users.timezone_updated_at_utc
+           WHEN users.timezone IS NULL THEN excluded.updated_at_utc
+           WHEN users.timezone != excluded.timezone
+             AND (
+               users.timezone_updated_at_utc IS NULL
+               OR (julianday(excluded.updated_at_utc) - julianday(users.timezone_updated_at_utc)) >= 1.0
+             )
+             THEN excluded.updated_at_utc
+           ELSE users.timezone_updated_at_utc
+         END,
          updated_at_utc = excluded.updated_at_utc`
     )
     .bind(
@@ -112,6 +135,7 @@ export async function upsertUserFromClaims(db, claims, timeZone = null) {
       accountType,
       claims.isAnonymous ? 1 : 0,
       normalizedTz,
+      tzUpdatedAt,
       nowUtc,
       nowUtc
     )
@@ -119,7 +143,7 @@ export async function upsertUserFromClaims(db, claims, timeZone = null) {
 
   return db
     .prepare(
-      `SELECT id, firebase_uid, email, display_name, avatar_url, account_type, is_anonymous, timezone
+      `SELECT id, firebase_uid, email, display_name, avatar_url, account_type, is_anonymous, timezone, timezone_updated_at_utc
        FROM users
        WHERE firebase_uid = ?`
     )

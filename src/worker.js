@@ -115,7 +115,7 @@ async function resolveRequestUser(request, url, env, { allowLegacyToken = true }
   const userAccessToken = allowLegacyToken ? url.searchParams.get("u")?.trim() || null : null;
   if (userAccessToken) {
     const user = await env.DB.prepare(
-      `SELECT id, firebase_uid, email, display_name, avatar_url, account_type, is_anonymous, timezone
+      `SELECT id, firebase_uid, email, display_name, avatar_url, account_type, is_anonymous, timezone, timezone_updated_at_utc
        FROM users WHERE access_token = ?`
     ).bind(userAccessToken).first();
 

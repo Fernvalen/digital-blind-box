@@ -1,4 +1,5 @@
 export const PITY_THRESHOLD = 10;
+export const TIMEZONE_CHANGE_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 
 export function normalizeTimeZone(timeZone) {
   if (typeof timeZone !== "string" || !timeZone.trim()) {
@@ -96,6 +97,33 @@ export function getDayInfoForTimezone(timeZone = "UTC", date = new Date()) {
 
 export function getUtcDayInfo(date = new Date()) {
   return getDayInfoForTimezone("UTC", date);
+}
+
+export function canUpdateUserTimeZone(
+  currentTimeZone,
+  nextTimeZone,
+  lastUpdatedAtUtc,
+  now = new Date()
+) {
+  if (typeof nextTimeZone !== "string" || !nextTimeZone.trim()) {
+    return false;
+  }
+  const nextTz = normalizeTimeZone(nextTimeZone);
+  if (!currentTimeZone) {
+    return true;
+  }
+  const curTz = normalizeTimeZone(currentTimeZone);
+  if (curTz === nextTz) {
+    return false;
+  }
+  if (!lastUpdatedAtUtc) {
+    return true;
+  }
+  const lastMs = Date.parse(lastUpdatedAtUtc);
+  if (Number.isNaN(lastMs)) {
+    return true;
+  }
+  return now.getTime() - lastMs >= TIMEZONE_CHANGE_COOLDOWN_MS;
 }
 
 export function computePityCount(pulls) {
