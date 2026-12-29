@@ -320,7 +320,7 @@ export default function UnboxView() {
       <div className="panel p-6 text-center">
         {stageMode === 'form' && (
           <div className="animate-view-enter">
-            <div className="mx-auto mb-5 flex max-w-[420px] flex-col gap-3 rounded-[0.9rem] border border-line-strong bg-surface-elevated p-4 text-left">
+            <div className="mx-auto mb-5 flex max-w-105 flex-col gap-3 rounded-[0.9rem] border border-line-strong bg-surface-elevated p-4 text-left">
               <div>
                 <div className="mb-1.5 flex items-center justify-between gap-2">
                   <span className="pill pill-accent">Daily Bonus</span>
@@ -362,7 +362,7 @@ export default function UnboxView() {
               </button>
             </div>
 
-            <div className="mx-auto mb-4 flex max-w-[360px] items-center gap-3 text-xs uppercase tracking-[0.08em] text-muted">
+            <div className="mx-auto mb-4 flex max-w-90 items-center gap-3 text-xs uppercase tracking-[0.08em] text-muted">
               <span className="h-px flex-1 bg-line" />
               <span>or redeem a code</span>
               <span className="h-px flex-1 bg-line" />
@@ -375,7 +375,7 @@ export default function UnboxView() {
             <p className="mb-6 text-[0.9rem] text-muted">
               Enter your blind box code below to roll a Celestial Snack-Animal figurine.
             </p>
-            <div className="mx-auto flex max-w-[360px] flex-col gap-3.5">
+            <div className="mx-auto flex max-w-90 flex-col gap-3.5">
               <input
                 ref={codeInputRef}
                 type="text"
@@ -429,7 +429,7 @@ export default function UnboxView() {
                 openBox();
               }
             }}
-            className="animate-view-enter my-8 cursor-pointer [perspective:800px]"
+            className="animate-view-enter my-8 cursor-pointer perspective-midrange"
           >
             <div
               className={[
@@ -458,7 +458,7 @@ export default function UnboxView() {
 
             <div
               className={[
-                'relative aspect-square w-full max-w-[360px] overflow-hidden rounded-2xl border-2 border-transparent bg-white shadow-[0_10px_28px_rgba(0,0,0,0.35)]',
+                'relative aspect-square w-full max-w-90 overflow-hidden rounded-2xl border-2 border-transparent bg-white shadow-[0_10px_28px_rgba(0,0,0,0.35)]',
                 revealRarity === 'rare' ? 'glow-rare' : '',
                 revealRarity === 'secret' || revealRarity === 'chase' ? 'glow-secret' : ''
               ].join(' ')}
@@ -513,7 +513,7 @@ export default function UnboxView() {
               </div>
             </div>
 
-            <div className="mt-1.5 flex w-full max-w-[360px] flex-col gap-2.5">
+            <div className="mt-1.5 flex w-full max-w-90 flex-col gap-2.5">
               <button
                 type="button"
                 onClick={() => {
@@ -544,15 +544,15 @@ export default function UnboxView() {
       {/* Secondary Info Panel */}
       <aside className="panel flex flex-col gap-5 p-6">
         <div className="border-b border-line pb-4">
-          <div className="mb-1.5 text-[0.85rem] font-bold uppercase tracking-[0.05em] text-sub">
+          <div className="mb-1.5 text-[0.85rem] font-bold uppercase tracking-wider text-sub">
             Pity Protection
           </div>
           <p className="mb-2.5 text-[0.84rem] leading-relaxed text-muted">
             Every <strong>{pityThreshold} pulls</strong> without a Rare or Secret figurine guarantees a Rare or Secret tier drop.
           </p>
-          <div className="h-[7px] w-full overflow-hidden rounded-full border border-line bg-input">
+          <div className="h-1.75 w-full overflow-hidden rounded-full border border-line bg-input">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-accent-blue to-accent-gold transition-[width] duration-350 ease-out"
+              className="h-full rounded-full bg-linear-to-r from-accent-blue to-accent-gold transition-[width] duration-350 ease-out"
               style={{ width: `${pityPct}%` }}
             />
           </div>
@@ -562,7 +562,7 @@ export default function UnboxView() {
         </div>
 
         <div className="border-b border-line pb-4">
-          <div className="mb-2 text-[0.85rem] font-bold uppercase tracking-[0.05em] text-sub">
+          <div className="mb-2 text-[0.85rem] font-bold uppercase tracking-wider text-sub">
             Series 1 Odds
           </div>
           <ul className="flex flex-col gap-1.5">
@@ -582,7 +582,7 @@ export default function UnboxView() {
         </div>
 
         <div>
-          <div className="mb-2 text-[0.85rem] font-bold uppercase tracking-[0.05em] text-sub">
+          <div className="mb-2 text-[0.85rem] font-bold uppercase tracking-wider text-sub">
             Latest Pull
           </div>
           {!latestPull ? (
@@ -593,7 +593,7 @@ export default function UnboxView() {
                 <img
                   src={latestItem.poster}
                   alt={latestItem.name}
-                  className="h-[52px] w-[52px] rounded-[0.65rem] border border-line bg-white object-cover"
+                  className="h-13 w-13 rounded-[0.65rem] border border-line bg-white object-cover"
                 />
               )}
               <div>

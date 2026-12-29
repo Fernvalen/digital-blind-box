@@ -73,7 +73,9 @@ export function CollectorProvider({ children }: { children: React.ReactNode }) {
   const [pityThreshold, setPityThreshold] = useState(10);
   const [pityCount, setPityCount] = useState(0);
   const [user, setUser] = useState<UserRecord | null>(null);
-  const [isFirebaseSignedIn, setIsFirebaseSignedIn] = useState(false);
+  const [isFirebaseSignedIn, setIsFirebaseSignedIn] = useState(() =>
+    Boolean(getCurrentFirebaseUser())
+  );
   const [dailyFreePull, setDailyFreePull] = useState<DailyFreePullStatus | null>(null);
   const [catalog, setCatalog] = useState<CatalogItem[]>([]);
   const [pulls, setPulls] = useState<PullRecord[]>([]);
@@ -217,8 +219,14 @@ export function CollectorProvider({ children }: { children: React.ReactNode }) {
       }
     });
 
-    initAuth().catch((err) => console.warn('Auth init skipped:', err));
-    bootstrapSession(captured);
+    if (isFirebaseConfigured()) {
+      initAuth().catch((err) => {
+        console.warn('Auth init skipped:', err);
+        void bootstrapSession(captured);
+      });
+    } else {
+      void bootstrapSession(captured);
+    }
 
     return unsubscribe;
     // eslint-disable-next-line react-hooks/exhaustive-deps

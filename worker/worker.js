@@ -732,6 +732,7 @@ function createJsonResponse(data, status = 200) {
     status,
     headers: {
       "Content-Type": "application/json",
+      "Cache-Control": "private, no-store",
       "Access-Control-Allow-Origin": "*"
     }
   });

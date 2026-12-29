@@ -15,6 +15,7 @@ let sdkPromise: Promise<{ auth: Auth } & AuthModules> | null = null;
 let authInstance: Auth | null = null;
 let authModules: AuthModules | null = null;
 let currentUser: User | null = null;
+let authReady = false;
 let profileSyncPromise: Promise<void> | null = null;
 const listeners = new Set<(user: User | null) => void>();
 
@@ -90,6 +91,7 @@ async function ensureAuthSdk(): Promise<{ auth: Auth } & AuthModules> {
           await profileSyncPromise.catch(() => {});
         }
         currentUser = user || null;
+        authReady = true;
         notifyAuthListeners(currentUser);
       });
 
@@ -107,6 +109,13 @@ export async function initAuth(): Promise<Auth | null> {
 
 export function subscribeAuthState(callback: (user: User | null) => void): () => void {
   listeners.add(callback);
+  if (authReady) {
+    try {
+      callback(currentUser);
+    } catch (err) {
+      console.error('Auth listener error:', err);
+    }
+  }
   return () => {
     listeners.delete(callback);
   };
@@ -114,6 +123,10 @@ export function subscribeAuthState(callback: (user: User | null) => void): () =>
 
 export function getCurrentFirebaseUser(): User | null {
   return currentUser;
+}
+
+export function isAuthReady(): boolean {
+  return authReady;
 }
 
 export async function getValidIdToken(forceRefresh = false): Promise<string | null> {

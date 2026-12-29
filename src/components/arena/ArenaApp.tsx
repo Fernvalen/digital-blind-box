@@ -1,10 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   authFetch,
   captureLegacyTokenFromUrl,
+  clearPendingLegacyToken,
   getCurrentFirebaseUser,
   getPendingLegacyToken,
   initAuth,
+  isAuthReady,
+  isFirebaseConfigured,
   subscribeAuthState
 } from '../../lib/auth';
 import {
@@ -33,6 +36,7 @@ export default function ArenaApp() {
   const [savingDefault, setSavingDefault] = useState(false);
   const [feedback, setFeedback] = useState('');
   const [legacyToken, setLegacyToken] = useState<string | null>(null);
+  const latestRequestRef = useRef(0);
 
   const toggleTheme = useCallback(() => {
     setTheme((prev) => {
@@ -48,6 +52,7 @@ export default function ArenaApp() {
   }, []);
 
   const loadArenaData = useCallback(async (overrideToken?: string | null) => {
+    const reqId = ++latestRequestRef.current;
     const tokenToUse =
       overrideToken !== undefined
         ? overrideToken
@@ -63,12 +68,15 @@ export default function ArenaApp() {
         authFetch(`/api/arena/status${query}`)
       ]);
 
+      if (reqId !== latestRequestRef.current) return;
+
       let nextCatalog: CatalogItem[] = [];
       let nextPulls: PullRecord[] = [];
       let nextStatus: ArenaStatusResponse | null = null;
 
       if (bootRes.ok) {
         const bootData = (await bootRes.json()) as BootstrapResponse;
+        if (reqId !== latestRequestRef.current) return;
         nextCatalog = Array.isArray(bootData.catalog) ? bootData.catalog : [];
         nextPulls = Array.isArray(bootData.pulls) ? bootData.pulls : [];
         setCatalog(nextCatalog);
@@ -77,7 +85,13 @@ export default function ArenaApp() {
 
       if (statusRes.ok) {
         nextStatus = (await statusRes.json()) as ArenaStatusResponse;
+        if (reqId !== latestRequestRef.current) return;
         setArenaStatus(nextStatus);
+        setFeedback('');
+      } else {
+        const errData = (await statusRes.json().catch(() => ({}))) as { error?: string };
+        if (reqId !== latestRequestRef.current) return;
+        setFeedback(errData.error || 'Unable to load arena games right now.');
       }
 
       const params = new URLSearchParams(window.location.search);
@@ -103,9 +117,12 @@ export default function ArenaApp() {
         }
       }
     } catch {
+      if (reqId !== latestRequestRef.current) return;
       setFeedback('Unable to load arena data right now.');
     } finally {
-      setLoading(false);
+      if (reqId === latestRequestRef.current) {
+        setLoading(false);
+      }
     }
   }, [legacyToken]);
 
@@ -117,18 +134,72 @@ export default function ArenaApp() {
     const captured = captureLegacyTokenFromUrl();
     if (captured) setLegacyToken(captured);
 
+    let disposed = false;
+    let authResolved = false;
+    let fallbackTimer: ReturnType<typeof setTimeout> | undefined;
+
     const unsubscribe = subscribeAuthState(async (firebaseUser) => {
+      if (disposed) return;
+      authResolved = true;
+      if (fallbackTimer !== undefined) {
+        clearTimeout(fallbackTimer);
+        fallbackTimer = undefined;
+      }
+
       if (firebaseUser) {
-        await loadArenaData(null);
+        const pendingLegacy = getPendingLegacyToken();
+        if (pendingLegacy) {
+          try {
+            const linkRes = await authFetch('/api/auth/link-legacy', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ legacyToken: pendingLegacy })
+            });
+            if (linkRes.ok) {
+              setLegacyToken(null);
+              clearPendingLegacyToken();
+              if (window.location.search.includes('u=')) {
+                history.replaceState({}, '', window.location.pathname);
+              }
+            }
+          } catch (err) {
+            console.warn('Legacy account link error:', err);
+          }
+        }
+        if (!disposed) {
+          await loadArenaData(null);
+        }
       } else {
         await loadArenaData(captured);
       }
     });
 
-    initAuth().catch((err) => console.warn('Auth init skipped:', err));
-    void loadArenaData(captured);
+    if (isFirebaseConfigured()) {
+      if (!isAuthReady()) {
+        fallbackTimer = setTimeout(() => {
+          if (!disposed && !authResolved) {
+            void loadArenaData(captured);
+          }
+        }, 1500);
+      }
 
-    return unsubscribe;
+      initAuth().catch((err) => {
+        console.warn('Auth init skipped:', err);
+        if (!disposed && !authResolved) {
+          void loadArenaData(captured);
+        }
+      });
+    } else {
+      void loadArenaData(captured);
+    }
+
+    return () => {
+      disposed = true;
+      if (fallbackTimer !== undefined) {
+        clearTimeout(fallbackTimer);
+      }
+      unsubscribe();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -284,7 +355,7 @@ export default function ArenaApp() {
         </div>
       </header>
 
-      <main className="mx-auto flex w-full max-w-[1120px] flex-1 flex-col gap-5 px-4 py-6 sm:px-6">
+      <main className="mx-auto flex w-full max-w-280 flex-1 flex-col gap-5 px-4 py-6 sm:px-6">
         {loading ? (
           <div className="panel p-8 text-center text-[0.95rem] text-muted">
             Loading Mini-Game Arena...
@@ -406,9 +477,9 @@ export default function ArenaApp() {
                 </div>
 
                 <div>
-                  <div className="h-[10px] w-full overflow-hidden rounded-full border border-line bg-input">
+                  <div className="h-2.5 w-full overflow-hidden rounded-full border border-line bg-input">
                     <div
-                      className="h-full rounded-full bg-gradient-to-r from-accent-indigo to-accent-gold transition-[width] duration-350"
+                      className="h-full rounded-full bg-linear-to-r from-accent-indigo to-accent-gold transition-[width] duration-350"
                       style={{ width: `${globalPct}%` }}
                     />
                   </div>
