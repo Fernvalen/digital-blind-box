@@ -97,7 +97,11 @@ export default function ArenaApp() {
       const params = new URLSearchParams(window.location.search);
       const urlAvatar = params.get('avatar')?.trim() || null;
       const storedAvatar = getStoredActiveAvatar();
-      if (!nextStatus || nextStatus.guest) {
+      const companionFlag = Boolean(nextStatus?.features?.equippedCompanion);
+
+      if (!companionFlag) {
+        setSelectedAvatarId(null);
+      } else if (!nextStatus || nextStatus.guest) {
         const guestPick = getOrPickGuestCommonAvatar(nextCatalog);
         setSelectedAvatarId(guestPick?.id || null);
       } else {
@@ -205,6 +209,7 @@ export default function ArenaApp() {
 
   const isGuest = !arenaStatus || arenaStatus.guest;
   const dailyRewardsEnabled = Boolean(arenaStatus?.features?.dailyArenaRewards);
+  const companionEnabled = Boolean(arenaStatus?.features?.equippedCompanion);
   const unlockedSet = useMemo(
     () => new Set(arenaStatus?.unlockedItemIds || []),
     [arenaStatus]
@@ -219,9 +224,9 @@ export default function ArenaApp() {
     return catalog.filter((item) => unlockedSet.has(item.id));
   }, [catalog, unlockedSet]);
 
-  const equippedAvatar = selectedAvatarId ? catalogById.get(selectedAvatarId) || null : null;
+  const equippedAvatar = companionEnabled && selectedAvatarId ? catalogById.get(selectedAvatarId) || null : null;
   const avatarLocked = isGuest || (selectedAvatarId ? !unlockedSet.has(selectedAvatarId) : true);
-  const canPickAvatar = !isGuest && unlockedItems.length > 0;
+  const canPickAvatar = companionEnabled && !isGuest && unlockedItems.length > 0;
 
   const handleSetDefaultAvatar = useCallback(
     async (itemId: string) => {
@@ -277,7 +282,7 @@ export default function ArenaApp() {
           gameId: 'cosmic_match',
           mode: 'solo',
           score,
-          avatarItemId: !avatarLocked ? selectedAvatarId : null
+          avatarItemId: companionEnabled && !avatarLocked ? selectedAvatarId : null
         })
       });
 
@@ -366,6 +371,7 @@ export default function ArenaApp() {
             catalog={catalog}
             equippedAvatar={equippedAvatar}
             avatarLocked={avatarLocked}
+            companionEnabled={companionEnabled}
             isGuest={isGuest}
             dailyRewardsEnabled={dailyRewardsEnabled}
             bestScore={arenaStatus?.bestScores?.cosmic_match ?? 0}
@@ -380,13 +386,15 @@ export default function ArenaApp() {
         ) : (
           <>
             {/* Companion + Daily XP Overview */}
-            <section
-              className={[
-                'grid grid-cols-1 gap-5',
-                dailyRewardsEnabled ? 'md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]' : ''
-              ].join(' ')}
-            >
-              <div className="panel flex items-center gap-4 p-5">
+            {(companionEnabled || dailyRewardsEnabled) && (
+              <section
+                className={[
+                  'grid grid-cols-1 gap-5',
+                  companionEnabled && dailyRewardsEnabled ? 'md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]' : ''
+                ].join(' ')}
+              >
+                {companionEnabled && (
+                  <div className="panel flex items-center gap-4 p-5">
                 <div className="relative h-24 w-24 shrink-0 overflow-hidden rounded-2xl border border-line bg-white">
                   {equippedAvatar?.poster && (
                     <img
@@ -460,6 +468,7 @@ export default function ArenaApp() {
                   </div>
                 </div>
               </div>
+                )}
 
               {dailyRewardsEnabled && (
                 <div className="panel flex flex-col justify-between gap-3 p-5">
@@ -503,6 +512,7 @@ export default function ArenaApp() {
                 </div>
               )}
             </section>
+            )}
 
             {feedback && (
               <div className="text-[0.86rem] font-medium text-accent-gold">{feedback}</div>

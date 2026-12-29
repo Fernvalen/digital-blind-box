@@ -50,6 +50,7 @@ export interface BootstrapResponse {
   seriesId: string;
   seriesName: string;
   pityThreshold: number;
+  features?: ArenaFeatureFlags;
   user: UserRecord | null;
   dailyFreePull: DailyFreePullStatus | null;
   catalog: CatalogItem[];
@@ -79,6 +80,7 @@ export interface ArenaDailyXp {
 
 export interface ArenaFeatureFlags {
   dailyArenaRewards: boolean;
+  equippedCompanion: boolean;
 }
 
 export interface ArenaStatusResponse {

@@ -14,6 +14,7 @@ import {
   MODE_CAPS,
   listArenaGames,
   isDailyArenaRewardsEnabled,
+  isEquippedCompanionEnabled,
   validateArenaSubmission,
   calculatePointsAward,
   isAvatarUnlocked
@@ -187,6 +188,10 @@ async function handleBootstrap(request, url, env) {
       seriesId: catalog.seriesId,
       seriesName: catalog.seriesName || "Celestial Snack-Animals Series 1",
       pityThreshold: PITY_THRESHOLD,
+      features: {
+        dailyArenaRewards: isDailyArenaRewardsEnabled(env),
+        equippedCompanion: isEquippedCompanionEnabled(env)
+      },
       user: userRecord
         ? {
             id: userRecord.id,
@@ -462,10 +467,13 @@ async function executePullForUser(db, targetUserId, claimCodeLabel, nowUtc, dayK
   };
 }
 
-async function getArenaSnapshot(db, userRecord, userTimeZone, rewardsEnabled) {
+async function getArenaSnapshot(db, userRecord, userTimeZone, { rewardsEnabled, companionEnabled }) {
   const { dayKey, nextResetUtc, timeZone } = getDayInfoForTimezone(userTimeZone);
   const games = listArenaGames();
-  const features = { dailyArenaRewards: rewardsEnabled };
+  const features = {
+    dailyArenaRewards: rewardsEnabled,
+    equippedCompanion: companionEnabled
+  };
 
   if (!userRecord) {
     return {
@@ -492,12 +500,16 @@ async function getArenaSnapshot(db, userRecord, userTimeZone, rewardsEnabled) {
   }
 
   const [userMeta, unlockedResult, bestScoresResult] = await Promise.all([
-    db.prepare("SELECT star_points, default_avatar_id FROM users WHERE id = ?")
-      .bind(userRecord.id)
-      .first(),
-    db.prepare("SELECT DISTINCT catalog_item_id FROM pulls WHERE user_id = ?")
-      .bind(userRecord.id)
-      .all(),
+    rewardsEnabled || companionEnabled
+      ? db.prepare("SELECT star_points, default_avatar_id FROM users WHERE id = ?")
+          .bind(userRecord.id)
+          .first()
+      : Promise.resolve(null),
+    companionEnabled
+      ? db.prepare("SELECT DISTINCT catalog_item_id FROM pulls WHERE user_id = ?")
+          .bind(userRecord.id)
+          .all()
+      : Promise.resolve({ results: [] }),
     db.prepare(
       `SELECT game_id, MAX(score) AS best_score
        FROM arena_scores
@@ -506,7 +518,10 @@ async function getArenaSnapshot(db, userRecord, userTimeZone, rewardsEnabled) {
     ).bind(userRecord.id).all()
   ]);
 
-  const unlockedItemIds = (unlockedResult?.results || []).map((row) => row.catalog_item_id);
+  const unlockedItemIds = companionEnabled
+    ? (unlockedResult?.results || []).map((row) => row.catalog_item_id)
+    : [];
+  const defaultAvatarId = companionEnabled ? userMeta?.default_avatar_id || null : null;
   const bestScores = {};
   for (const row of bestScoresResult?.results || []) {
     bestScores[row.game_id] = Number(row.best_score) || 0;
@@ -517,7 +532,7 @@ async function getArenaSnapshot(db, userRecord, userTimeZone, rewardsEnabled) {
       guest: false,
       features,
       starPoints: 0,
-      defaultAvatarId: userMeta?.default_avatar_id || null,
+      defaultAvatarId,
       unlockedItemIds,
       dailyXp: null,
       bestScores,
@@ -552,7 +567,7 @@ async function getArenaSnapshot(db, userRecord, userTimeZone, rewardsEnabled) {
     guest: false,
     features,
     starPoints: Number(userMeta?.star_points) || 0,
-    defaultAvatarId: userMeta?.default_avatar_id || null,
+    defaultAvatarId,
     unlockedItemIds,
     dailyXp: {
       earned: globalEarned,
@@ -575,8 +590,10 @@ async function handleArenaStatus(request, url, env) {
     if (!resolved.ok) return resolved.response;
 
     const userTimeZone = resolveUserTimeZone(resolved.user, request);
-    const rewardsEnabled = isDailyArenaRewardsEnabled(env);
-    const snapshot = await getArenaSnapshot(env.DB, resolved.user, userTimeZone, rewardsEnabled);
+    const snapshot = await getArenaSnapshot(env.DB, resolved.user, userTimeZone, {
+      rewardsEnabled: isDailyArenaRewardsEnabled(env),
+      companionEnabled: isEquippedCompanionEnabled(env)
+    });
     return createJsonResponse(snapshot, 200);
   } catch (err) {
     console.error("Arena Status Error:", err);
@@ -586,6 +603,10 @@ async function handleArenaStatus(request, url, env) {
 
 async function handleArenaAvatar(request, url, env) {
   try {
+    if (!isEquippedCompanionEnabled(env)) {
+      return createJsonResponse({ error: "Equipped companion feature is currently disabled." }, 403);
+    }
+
     const resolved = await resolveRequestUser(request, url, env);
     if (!resolved.ok) return resolved.response;
     if (!resolved.user) {
@@ -639,14 +660,18 @@ async function handleArenaSubmit(request, url, env) {
 
     const { gameId, mode, score, avatarItemId } = validation.value;
     const rewardsEnabled = isDailyArenaRewardsEnabled(env);
+    const companionEnabled = isEquippedCompanionEnabled(env);
     const userTimeZone = resolveUserTimeZone(resolved.user, request);
     const { nowUtc, dayKey, nextResetUtc, timeZone } = getDayInfoForTimezone(userTimeZone);
 
-    const unlockedResult = await env.DB.prepare(
-      "SELECT DISTINCT catalog_item_id FROM pulls WHERE user_id = ?"
-    ).bind(resolved.user.id).all();
-    const unlockedIds = new Set((unlockedResult?.results || []).map((r) => r.catalog_item_id));
-    const safeAvatarId = avatarItemId && isAvatarUnlocked(avatarItemId, unlockedIds) ? avatarItemId : null;
+    let safeAvatarId = null;
+    if (companionEnabled && avatarItemId) {
+      const unlockedResult = await env.DB.prepare(
+        "SELECT DISTINCT catalog_item_id FROM pulls WHERE user_id = ?"
+      ).bind(resolved.user.id).all();
+      const unlockedIds = new Set((unlockedResult?.results || []).map((r) => r.catalog_item_id));
+      safeAvatarId = isAvatarUnlocked(avatarItemId, unlockedIds) ? avatarItemId : null;
+    }
 
     let modeEarnedToday = 0;
     let globalEarnedToday = 0;
@@ -733,7 +758,10 @@ async function handleArenaSubmit(request, url, env) {
 
     return createJsonResponse({
       success: true,
-      features: { dailyArenaRewards: rewardsEnabled },
+      features: {
+        dailyArenaRewards: rewardsEnabled,
+        equippedCompanion: companionEnabled
+      },
       scoreId,
       gameId,
       mode,

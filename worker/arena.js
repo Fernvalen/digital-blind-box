@@ -58,12 +58,23 @@ export function listArenaGames() {
   return Object.values(ARENA_GAMES);
 }
 
+function parseEnvFlag(value) {
+  const raw = String(value ?? '').trim().toLowerCase();
+  return raw === 'true' || raw === '1' || raw === 'yes' || raw === 'on';
+}
+
 /**
  * Returns true only when FEATURE_DAILY_ARENA_REWARDS is explicitly enabled in env.
  */
 export function isDailyArenaRewardsEnabled(env) {
-  const raw = String(env?.FEATURE_DAILY_ARENA_REWARDS ?? '').trim().toLowerCase();
-  return raw === 'true' || raw === '1' || raw === 'yes' || raw === 'on';
+  return parseEnvFlag(env?.FEATURE_DAILY_ARENA_REWARDS);
+}
+
+/**
+ * Returns true only when FEATURE_EQUIPPED_COMPANION is explicitly enabled in env.
+ */
+export function isEquippedCompanionEnabled(env) {
+  return parseEnvFlag(env?.FEATURE_EQUIPPED_COMPANION);
 }
 
 /**

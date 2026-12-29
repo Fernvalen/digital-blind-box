@@ -13,6 +13,7 @@ interface CosmicMatchProps {
   catalog: CatalogItem[];
   equippedAvatar: CatalogItem | null;
   avatarLocked: boolean;
+  companionEnabled: boolean;
   isGuest: boolean;
   dailyRewardsEnabled: boolean;
   bestScore: number;
@@ -72,6 +73,7 @@ export default function CosmicMatch({
   catalog,
   equippedAvatar,
   avatarLocked,
+  companionEnabled,
   isGuest,
   dailyRewardsEnabled,
   bestScore,
@@ -221,8 +223,8 @@ export default function CosmicMatch({
     <div className="animate-view-enter flex flex-col gap-5">
       {/* Top Game HUD */}
       <div className="panel flex flex-wrap items-center justify-between gap-4 p-4 sm:p-5">
-        <div className="flex items-center gap-3">
-          {equippedAvatar?.poster && (
+        <div className="flex items-center gap-2">
+          {companionEnabled && equippedAvatar?.poster && (
             <img
               src={equippedAvatar.poster}
               alt={equippedAvatar.name}
@@ -238,7 +240,7 @@ export default function CosmicMatch({
               <span className="pill pill-accent">Solo</span>
             </div>
             <p className="text-[0.8rem] text-muted">
-              {equippedAvatar
+              {companionEnabled && equippedAvatar
                 ? `Companion: ${equippedAvatar.name}${avatarLocked ? ' (Guest)' : ''}`
                 : 'Pair all 6 celestial snack-animals'}
             </p>
@@ -373,7 +375,7 @@ export default function CosmicMatch({
             <button type="button" onClick={restartGame} className="btn-primary flex-1">
               Play Again
             </button>
-            {!isGuest && (
+            {!isGuest && companionEnabled && (
               <button type="button" onClick={onSwitchAvatar} className="btn-secondary flex-1">
                 Switch Avatar
               </button>

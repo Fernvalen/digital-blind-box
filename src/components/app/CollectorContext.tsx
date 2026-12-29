@@ -39,6 +39,7 @@ interface CollectorContextValue {
   seriesName: string;
   pityThreshold: number;
   pityCount: number;
+  equippedCompanionEnabled: boolean;
   user: UserRecord | null;
   isFirebaseSignedIn: boolean;
   isFirebaseReady: boolean;
@@ -72,6 +73,7 @@ export function CollectorProvider({ children }: { children: React.ReactNode }) {
   const [seriesName, setSeriesName] = useState('Celestial Snack-Animals Series 1');
   const [pityThreshold, setPityThreshold] = useState(10);
   const [pityCount, setPityCount] = useState(0);
+  const [equippedCompanionEnabled, setEquippedCompanionEnabled] = useState(false);
   const [user, setUser] = useState<UserRecord | null>(null);
   const [isFirebaseSignedIn, setIsFirebaseSignedIn] = useState(() =>
     Boolean(getCurrentFirebaseUser())
@@ -150,6 +152,7 @@ export function CollectorProvider({ children }: { children: React.ReactNode }) {
       setCatalog(Array.isArray(data.catalog) ? data.catalog : []);
       setPulls(Array.isArray(data.pulls) ? data.pulls : []);
       setPityCount(Number.isFinite(data.pityCount) ? data.pityCount : 0);
+      setEquippedCompanionEnabled(Boolean(data.features?.equippedCompanion));
       setUser(data.user || null);
       setDailyFreePull(data.dailyFreePull || null);
 
@@ -242,6 +245,7 @@ export function CollectorProvider({ children }: { children: React.ReactNode }) {
     seriesName,
     pityThreshold,
     pityCount,
+    equippedCompanionEnabled,
     user,
     isFirebaseSignedIn,
     isFirebaseReady,

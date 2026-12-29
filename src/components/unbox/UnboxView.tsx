@@ -30,6 +30,7 @@ export default function UnboxView() {
   const {
     pityCount,
     pityThreshold,
+    equippedCompanionEnabled,
     user,
     dailyFreePull,
     setDailyFreePull,
@@ -260,7 +261,9 @@ export default function UnboxView() {
         if (pendingPull) {
           recordPull(pendingPull, rarity);
         }
-        setStoredActiveAvatar(pendingItem.id);
+        if (equippedCompanionEnabled) {
+          setStoredActiveAvatar(pendingItem.id);
+        }
         setStageMode('reveal');
 
         if (rarity === 'rare') {
@@ -517,12 +520,18 @@ export default function UnboxView() {
               <button
                 type="button"
                 onClick={() => {
-                  setStoredActiveAvatar(pendingItem.id);
-                  window.location.href = buildArenaUrl(pendingItem.id, legacyToken);
+                  if (equippedCompanionEnabled) {
+                    setStoredActiveAvatar(pendingItem.id);
+                    window.location.href = buildArenaUrl(pendingItem.id, legacyToken);
+                  } else {
+                    window.location.href = buildArenaUrl(undefined, legacyToken);
+                  }
                 }}
                 className="btn-primary w-full"
               >
-                Play with {pendingItem.name}
+                {equippedCompanionEnabled
+                  ? `Play with ${pendingItem.name}`
+                  : 'Play in Arena'}
               </button>
               <div className="grid w-full grid-cols-2 gap-3">
                 <button type="button" onClick={resetForm} className="btn-secondary w-full">

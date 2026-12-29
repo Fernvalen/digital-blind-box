@@ -16,3 +16,4 @@ database_id = "bee8f11b-3658-4136-9fb5-b0e4b4eab1a7"
 [vars]
 FIREBASE_PROJECT_ID = "mini-games-auth"
 FEATURE_DAILY_ARENA_REWARDS = "false"
+FEATURE_EQUIPPED_COMPANION = "false"

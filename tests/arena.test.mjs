@@ -5,6 +5,7 @@ import {
   DAILY_FIRST_WIN_BONUS,
   MODE_CAPS,
   isDailyArenaRewardsEnabled,
+  isEquippedCompanionEnabled,
   validateArenaSubmission,
   computeBaseXpForScore,
   calculatePointsAward,
@@ -106,6 +107,19 @@ test('isDailyArenaRewardsEnabled parses truthy values and fails closed', () => {
   assert.equal(isDailyArenaRewardsEnabled({ FEATURE_DAILY_ARENA_REWARDS: '' }), false);
   assert.equal(isDailyArenaRewardsEnabled({}), false);
   assert.equal(isDailyArenaRewardsEnabled(undefined), false);
+});
+
+test('isEquippedCompanionEnabled parses truthy values and fails closed', () => {
+  assert.equal(isEquippedCompanionEnabled({ FEATURE_EQUIPPED_COMPANION: 'true' }), true);
+  assert.equal(isEquippedCompanionEnabled({ FEATURE_EQUIPPED_COMPANION: 'TRUE' }), true);
+  assert.equal(isEquippedCompanionEnabled({ FEATURE_EQUIPPED_COMPANION: '1' }), true);
+  assert.equal(isEquippedCompanionEnabled({ FEATURE_EQUIPPED_COMPANION: 'yes' }), true);
+  assert.equal(isEquippedCompanionEnabled({ FEATURE_EQUIPPED_COMPANION: 'on' }), true);
+  assert.equal(isEquippedCompanionEnabled({ FEATURE_EQUIPPED_COMPANION: 'false' }), false);
+  assert.equal(isEquippedCompanionEnabled({ FEATURE_EQUIPPED_COMPANION: '0' }), false);
+  assert.equal(isEquippedCompanionEnabled({ FEATURE_EQUIPPED_COMPANION: '' }), false);
+  assert.equal(isEquippedCompanionEnabled({}), false);
+  assert.equal(isEquippedCompanionEnabled(undefined), false);
 });
 
 test('calculatePointsAward returns zero when daily rewards feature flag is disabled', () => {
