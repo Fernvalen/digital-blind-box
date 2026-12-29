@@ -14,5 +14,4 @@ database_name = "blindbox-db"
 database_id = "bee8f11b-3658-4136-9fb5-b0e4b4eab1a7"
 
 [vars]
-# Replace with your Firebase Project ID from Firebase Console -> Project Settings
 FIREBASE_PROJECT_ID = "mini-games-auth"

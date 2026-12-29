@@ -1,7 +1,26 @@
 import catalog from './catalog.json';
 import { verifyFirebaseToken, upsertUserFromClaims, linkLegacyAccount } from './auth.js';
+import {
+  PITY_THRESHOLD,
+  normalizeTimeZone,
+  getDayInfoForTimezone,
+  computePityCount,
+  selectPullPool,
+  rollItem
+} from './game.js';
 
-const PITY_THRESHOLD = 10;
+function getRequestTimeZone(request) {
+  const raw = request.headers.get("X-User-Timezone");
+  if (!raw || !raw.trim()) return null;
+  return normalizeTimeZone(raw);
+}
+
+function resolveUserTimeZone(userRecord, request) {
+  if (userRecord?.timezone) {
+    return normalizeTimeZone(userRecord.timezone);
+  }
+  return getRequestTimeZone(request) || "UTC";
+}
 
 export default {
   async fetch(request, env) {
@@ -12,7 +31,7 @@ export default {
       return new Response(null, {
         headers: {
           "Access-Control-Allow-Origin": "*",
-          "Access-Control-Allow-Headers": "Content-Type, Authorization",
+          "Access-Control-Allow-Headers": "Content-Type, Authorization, X-User-Timezone",
           "Access-Control-Allow-Methods": "GET, POST, OPTIONS"
         }
       });
@@ -33,12 +52,7 @@ export default {
 
     // 4. Handle background client error telemetry
     if (request.method === "POST" && url.pathname === "/api/client-error") {
-      const payload = await request.json().catch(() => null);
-      console.warn("Client Error:", payload);
-      return new Response(null, {
-        status: 204,
-        headers: { "Access-Control-Allow-Origin": "*" }
-      });
+      return handleClientError(request);
     }
 
     // 5. Route remaining POST /api/* endpoints
@@ -62,29 +76,65 @@ export default {
   }
 };
 
+async function handleClientError(request) {
+  const raw = await request.text().catch(() => "");
+  if (raw && raw.length <= 2048) {
+    try {
+      const payload = JSON.parse(raw);
+      if (payload && typeof payload === "object" && !Array.isArray(payload)) {
+        console.warn("Client Error:", {
+          type: typeof payload.type === "string" ? payload.type.slice(0, 64) : "unknown",
+          itemId: typeof payload.itemId === "string" ? payload.itemId.slice(0, 64) : undefined,
+          media: typeof payload.media === "string" ? payload.media.slice(0, 200) : undefined
+        });
+      }
+    } catch {
+      // Ignore malformed telemetry
+    }
+  }
+  return new Response(null, {
+    status: 204,
+    headers: { "Access-Control-Allow-Origin": "*" }
+  });
+}
+
+/**
+ * Resolves the active user from either a Firebase Bearer JWT or (when allowed) a ?u= legacy token.
+ */
+async function resolveRequestUser(request, url, env, { allowLegacyToken = true } = {}) {
+  const authResult = await verifyFirebaseToken(request, env);
+  if (authResult.provided && !authResult.ok) {
+    return { ok: false, response: createJsonResponse({ error: authResult.error }, authResult.status) };
+  }
+
+  if (authResult.ok) {
+    const user = await upsertUserFromClaims(env.DB, authResult.claims, getRequestTimeZone(request));
+    return { ok: true, user, claims: authResult.claims, authMethod: "firebase" };
+  }
+
+  const userAccessToken = allowLegacyToken ? url.searchParams.get("u")?.trim() || null : null;
+  if (userAccessToken) {
+    const user = await env.DB.prepare(
+      `SELECT id, firebase_uid, email, display_name, avatar_url, account_type, is_anonymous, timezone
+       FROM users WHERE access_token = ?`
+    ).bind(userAccessToken).first();
+
+    if (!user) {
+      return { ok: false, response: createJsonResponse({ error: "Invalid user access token" }, 403) };
+    }
+    return { ok: true, user, claims: null, authMethod: "legacy" };
+  }
+
+  return { ok: true, user: null, claims: null, authMethod: null };
+}
+
 async function handleBootstrap(request, url, env) {
   try {
-    const authResult = await verifyFirebaseToken(request, env);
-    if (authResult.provided && !authResult.ok) {
-      return createJsonResponse({ error: authResult.error }, authResult.status);
-    }
+    const resolved = await resolveRequestUser(request, url, env);
+    if (!resolved.ok) return resolved.response;
 
-    const userAccessToken = url.searchParams.get("u")?.trim() || null;
-    let userRecord = null;
+    const userRecord = resolved.user;
     let pulls = [];
-
-    if (authResult.ok) {
-      userRecord = await upsertUserFromClaims(env.DB, authResult.claims);
-    } else if (userAccessToken) {
-      userRecord = await env.DB.prepare(
-        `SELECT id, firebase_uid, email, display_name, avatar_url, account_type, is_anonymous
-         FROM users WHERE access_token = ?`
-      ).bind(userAccessToken).first();
-
-      if (!userRecord) {
-        return createJsonResponse({ error: "Invalid user access token" }, 403);
-      }
-    }
 
     if (userRecord) {
       const pullsResult = await env.DB.prepare(
@@ -97,7 +147,8 @@ async function handleBootstrap(request, url, env) {
       pulls = pullsResult?.results || [];
     }
 
-    const dailyFreePull = await getDailyFreePullStatus(env.DB, userRecord);
+    const userTimeZone = resolveUserTimeZone(userRecord, request);
+    const dailyFreePull = await getDailyFreePullStatus(env.DB, userRecord, userTimeZone);
 
     return createJsonResponse({
       seriesId: catalog.seriesId,
@@ -111,7 +162,8 @@ async function handleBootstrap(request, url, env) {
             displayName: userRecord.display_name || null,
             avatarUrl: userRecord.avatar_url || null,
             accountType: userRecord.account_type,
-            isAnonymous: Boolean(userRecord.is_anonymous)
+            isAnonymous: Boolean(userRecord.is_anonymous),
+            timezone: userTimeZone
           }
         : null,
       dailyFreePull,
@@ -150,14 +202,10 @@ async function handleLinkLegacy(request, env) {
 
 async function handlePull(request, url, env) {
   try {
-    const authResult = await verifyFirebaseToken(request, env);
-    if (authResult.provided && !authResult.ok) {
-      return createJsonResponse({ error: authResult.error }, authResult.status);
-    }
+    const resolved = await resolveRequestUser(request, url, env);
+    if (!resolved.ok) return resolved.response;
 
-    const userAccessToken = url.searchParams.get("u")?.trim() || null;
     const body = await request.json().catch(() => null);
-
     if (!body || typeof body !== "object") {
       return createJsonResponse({ error: "Invalid request payload" }, 400);
     }
@@ -180,32 +228,23 @@ async function handlePull(request, url, env) {
       return createJsonResponse({ error: "Code has already been claimed" }, 409);
     }
 
-    // Validate user ownership via Firebase JWT or legacy ?u= access token
-    let targetUserId = claimCodeRecord.user_id;
-
-    if (authResult.ok) {
-      const userRecord = await upsertUserFromClaims(env.DB, authResult.claims);
-      if (claimCodeRecord.user_id && claimCodeRecord.user_id !== userRecord.id) {
-        return createJsonResponse({ error: "This code is not assigned to your account" }, 403);
-      }
-      targetUserId = userRecord.id;
-    } else if (userAccessToken) {
-      const userRecord = await env.DB.prepare(
-        "SELECT id FROM users WHERE access_token = ?"
-      ).bind(userAccessToken).first();
-
-      if (!userRecord) {
-        return createJsonResponse({ error: "Invalid user access token" }, 403);
-      }
-
-      if (claimCodeRecord.user_id !== userRecord.id) {
-        return createJsonResponse({ error: "This code is not assigned to your access link" }, 403);
-      }
-
-      targetUserId = userRecord.id;
+    if (!resolved.user) {
+      return createJsonResponse(
+        { error: "Sign in or use your collector access link to redeem this code." },
+        401
+      );
     }
 
-    const { nowUtc, dayKey } = getUtcDayInfo();
+    if (claimCodeRecord.user_id && claimCodeRecord.user_id !== resolved.user.id) {
+      const msg = resolved.authMethod === "legacy"
+        ? "This code is not assigned to your access link"
+        : "This code is not assigned to your account";
+      return createJsonResponse({ error: msg }, 403);
+    }
+
+    const targetUserId = resolved.user.id;
+    const userTimeZone = resolveUserTimeZone(resolved.user, request);
+    const { nowUtc, dayKey } = getDayInfoForTimezone(userTimeZone);
     const pullId = `pull_${crypto.randomUUID()}`;
 
     // Atomically claim code (guards against concurrent double-claims)
@@ -217,20 +256,28 @@ async function handlePull(request, url, env) {
       return createJsonResponse({ error: "Code has already been claimed" }, 409);
     }
 
-    const { item: rolledItem, pull } = await executePullForUser(
-      env.DB,
-      targetUserId,
-      code,
-      nowUtc,
-      dayKey,
-      pullId
-    );
+    let pullResult;
+    try {
+      pullResult = await executePullForUser(
+        env.DB,
+        targetUserId,
+        code,
+        nowUtc,
+        dayKey,
+        pullId
+      );
+    } catch (pullErr) {
+      await env.DB.prepare(
+        "UPDATE claim_codes SET is_claimed = 0, claimed_at_utc = NULL WHERE code = ? AND claimed_at_utc = ?"
+      ).bind(code, nowUtc).run().catch(() => {});
+      throw pullErr;
+    }
 
     return createJsonResponse({
       success: true,
       userId: targetUserId,
-      item: rolledItem,
-      pull
+      item: pullResult.item,
+      pull: pullResult.pull
     }, 200);
   } catch (err) {
     console.error("Worker Error:", err);
@@ -255,8 +302,9 @@ async function handleDailyFreePull(request, env) {
       );
     }
 
-    const userRecord = await upsertUserFromClaims(env.DB, authResult.claims);
-    const { nowUtc, dayKey, nextResetUtc } = getUtcDayInfo();
+    const userRecord = await upsertUserFromClaims(env.DB, authResult.claims, getRequestTimeZone(request));
+    const userTimeZone = resolveUserTimeZone(userRecord, request);
+    const { nowUtc, dayKey, nextResetUtc, timeZone } = getDayInfoForTimezone(userTimeZone);
     const pullId = `pull_${crypto.randomUUID()}`;
 
     const claimInsert = await env.DB.prepare(
@@ -266,7 +314,7 @@ async function handleDailyFreePull(request, env) {
 
     if (!claimInsert.meta?.changes) {
       return createJsonResponse(
-        { error: "Daily free pull already claimed today. Come back after UTC midnight!" },
+        { error: "Daily free pull already claimed today. Come back after midnight!" },
         409
       );
     }
@@ -297,7 +345,8 @@ async function handleDailyFreePull(request, env) {
         eligible: true,
         available: false,
         claimedToday: true,
-        nextResetUtc
+        nextResetUtc,
+        timeZone
       }
     }, 200);
   } catch (err) {
@@ -306,24 +355,8 @@ async function handleDailyFreePull(request, env) {
   }
 }
 
-function getUtcDayInfo(date = new Date()) {
-  const nowUtc = date.toISOString();
-  const dayKey = nowUtc.split("T")[0];
-  const nextMidnightMs = Date.UTC(
-    date.getUTCFullYear(),
-    date.getUTCMonth(),
-    date.getUTCDate() + 1,
-    0, 0, 0, 0
-  );
-  return {
-    nowUtc,
-    dayKey,
-    nextResetUtc: new Date(nextMidnightMs).toISOString()
-  };
-}
-
-async function getDailyFreePullStatus(db, userRecord) {
-  const { dayKey, nextResetUtc } = getUtcDayInfo();
+async function getDailyFreePullStatus(db, userRecord, userTimeZone = "UTC") {
+  const { dayKey, nextResetUtc, timeZone } = getDayInfoForTimezone(userTimeZone);
   const eligible = Boolean(
     userRecord && userRecord.firebase_uid && !userRecord.is_anonymous
   );
@@ -333,7 +366,8 @@ async function getDailyFreePullStatus(db, userRecord) {
       eligible: false,
       available: false,
       claimedToday: false,
-      nextResetUtc
+      nextResetUtc,
+      timeZone
     };
   }
 
@@ -346,7 +380,8 @@ async function getDailyFreePullStatus(db, userRecord) {
     eligible: true,
     available: !claimedToday,
     claimedToday,
-    nextResetUtc
+    nextResetUtc,
+    timeZone
   };
 }
 
@@ -357,13 +392,8 @@ async function executePullForUser(db, targetUserId, claimCodeLabel, nowUtc, dayK
   ).bind(targetUserId, PITY_THRESHOLD).all();
 
   const currentPity = computePityCount(recentPulls?.results || []);
-  const guaranteedHighTier = currentPity >= PITY_THRESHOLD - 1;
-  const pool = guaranteedHighTier
-    ? catalog.items.filter((item) => item.rarity === "rare" || item.rarity === "secret")
-    : catalog.items;
-
-  // Roll item using CSPRNG against catalog weights
-  const rolledItem = rollItem(pool.length > 0 ? pool : catalog.items);
+  const pool = selectPullPool(catalog.items, currentPity, PITY_THRESHOLD);
+  const rolledItem = rollItem(pool);
 
   // Determine whether this is the user's first unlock of this catalog item
   const existingUnlock = await db.prepare(
@@ -397,35 +427,6 @@ async function executePullForUser(db, targetUserId, claimCodeLabel, nowUtc, dayK
       created_at_utc: nowUtc
     }
   };
-}
-
-function computePityCount(pulls) {
-  let count = 0;
-  for (const pull of pulls) {
-    if ((pull.rarity || "").toLowerCase() === "common") {
-      count += 1;
-    } else {
-      break;
-    }
-  }
-  return count;
-}
-
-/**
- * CSPRNG Item Weighted Selection Helper
- */
-function rollItem(items) {
-  const totalWeight = items.reduce((sum, item) => sum + item.weight, 0);
-  const randomBuffer = new Uint32Array(1);
-  crypto.getRandomValues(randomBuffer);
-
-  let randomVal = (randomBuffer[0] / 4294967296) * totalWeight;
-
-  for (const item of items) {
-    if (randomVal < item.weight) return item;
-    randomVal -= item.weight;
-  }
-  return items[0];
 }
 
 /**

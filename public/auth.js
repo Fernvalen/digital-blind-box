@@ -1,6 +1,5 @@
 // ============================================================================
-// Firebase Web App Configuration (Placeholders)
-// Replace these values from Firebase Console -> Project Settings -> Your apps
+// Firebase Web App Configuration
 // ============================================================================
 export const FIREBASE_CONFIG = {
   apiKey: "AIzaSyCDmH0EnX8azvcpyroM0MAV_VDblFIizFo",
@@ -126,6 +125,16 @@ export async function getValidIdToken(forceRefresh = false) {
  */
 export async function authFetch(url, options = {}) {
   const headers = new Headers(options.headers || {});
+  if (!headers.has("X-User-Timezone")) {
+    try {
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      if (tz) {
+        headers.set("X-User-Timezone", tz);
+      }
+    } catch {
+      // Ignore if Intl is unavailable
+    }
+  }
   const token = await getValidIdToken(false);
   if (token) {
     headers.set("Authorization", `Bearer ${token}`);

@@ -1,6 +1,6 @@
 # Digital Blind Box
 
-A web-based digital blind box application (**Celestial Snack-Animals Series 1**) powered by **Cloudflare Workers**, **Cloudflare D1**, and static assets. Users open blind boxes with one-time claim codes (optionally scoped to a unique user access link `?u=<access_token>`), triggering a weighted CSPRNG roll with a 10-pull pity guarantee and revealing collectible zodiac figurines.
+A web-based digital blind box application (**Celestial Snack-Animals Series 1**) powered by **Cloudflare Workers**, **Cloudflare D1**, **Firebase Authentication**, and static assets. Users sign in with Google, Email, Guest, or a legacy `?u=<access_token>` link to open blind boxes with one-time claim codes or claim a daily free pull, triggering a weighted CSPRNG roll with a 10-pull pity guarantee.
 
 ## Project Structure
 
@@ -8,28 +8,34 @@ A web-based digital blind box application (**Celestial Snack-Animals Series 1**)
 .
 ├── public/                 # Static frontend & reveal media assets
 │   ├── assets/s1/          # Series 1 collectible posters (.webp) and animations (.mp4)
-│   ├── app.js              # Frontend logic
+│   ├── js/                 # Modularized frontend ES modules (state, unbox, vault, history, auth-ui, media, code-input, telemetry)
+│   ├── app.js              # Frontend entry point
+│   ├── auth.js             # Firebase Auth client integration & authFetch
 │   ├── favicon.svg         # Site icon
 │   ├── index.html          # Landing view & main collector app
 │   ├── landing.css         # Landing view styling
 │   ├── styles.css          # Main app & theme styling
 │   └── _headers            # Cloudflare asset response headers
 ├── scripts/
-│   └── print-urls.mjs      # CLI helper to print user access URLs & claim codes from D1
+│   ├── print-urls.mjs      # CLI helper to print user access URLs & claim codes from D1
+│   ├── process_masters.py  # Asset pipeline helper for master PNG extraction (rembg)
+│   └── process_webps.py    # Asset pipeline helper for WebP thumbnail generation
 ├── src/
-│   ├── worker.js           # Cloudflare Worker API & static asset handler
-│   └── catalog.json        # Collectible series catalog (36 items) & rarity weights
-├── schema.sql              # D1 database schema (users, claim_codes, pulls)
+│   ├── auth.js             # Server-side Firebase JWT verification & D1 user/legacy linking
+│   ├── catalog.json        # Collectible series catalog (36 items) & rarity weights
+│   ├── game.js             # Pure game rules (pity calculation, pool selection, CSPRNG roll, timezone day helpers)
+│   └── worker.js           # Cloudflare Worker API & static asset handler
+├── tests/                  # Node.js unit & catalog integrity tests (`npm test`)
+├── requirements.txt        # Python dependencies for asset pipeline scripts
+├── schema.sql              # D1 database schema (users, claim_codes, pulls, daily_free_claims)
 ├── seed_users.sql          # Sample users and one-time claim codes for local testing
 ├── wrangler.toml           # Cloudflare Workers & D1 binding configuration
-├── process_masters.py      # Asset pipeline helper for master files
-├── process_webps.py        # Asset pipeline helper for WebP generation
-└── package.json            # Scripts and Wrangler devDependency
+└── package.json            # Scripts and dependencies
 ```
 
 ## Prerequisites
 
-- **Node.js** and **npm**
+- **Node.js** (v18+) and **npm**
 - **Cloudflare Wrangler** (included as a devDependency via `wrangler`)
 
 ## Getting Started (Local Development)
@@ -50,6 +56,7 @@ A web-based digital blind box application (**Celestial Snack-Animals Series 1**)
 
 | Script | Description |
 | :--- | :--- |
+| `npm test` | Run unit & catalog integrity tests (`node --test`) |
 | `npm run dev` | Start local Wrangler dev server |
 | `npm run dev:fresh` | Initialize DB, seed test users/codes, and start dev server |
 | `npm run db:init` | Apply `schema.sql` to local D1 (`blindbox-db`) |
@@ -78,10 +85,12 @@ http://localhost:8787/?u=tok_alice_9f8a3b2c
 
 ## API Endpoints
 
-- `GET /api/bootstrap?u=<access_token>` — Returns series metadata (`seriesId`, `seriesName`, `pityThreshold`), full `catalog` from `src/catalog.json`, and—when a valid `?u=` token is provided—the `user` record, `pulls` history, and current `pityCount`.
+- `GET /api/bootstrap` — Returns series metadata (`seriesId`, `seriesName`, `pityThreshold`), full `catalog` from `src/catalog.json`, `dailyFreePull` status, and—when authenticated via Firebase Bearer JWT or a valid `?u=` token—the `user` record, `pulls` history, and current `pityCount`.
+- `POST /api/pull` — Validates a claim code (`{ "code": "BOX-ALIC-5B8C66" }`) for the authenticated user (Firebase JWT or matching `?u=` token), rolls an item from `src/catalog.json` (guaranteeing a `rare` or `secret` pull after 9 consecutive `common` pulls), atomically marks the code as claimed, and records the pull in D1.
+- `POST /api/pull/daily-free` — Grants 1 free pull per user-timezone day (resetting at local midnight) for registered (non-anonymous) Firebase users.
+- `POST /api/auth/link-legacy` — Links or merges a legacy `?u=` account into the authenticated Firebase user.
+- `POST /api/client-error` — Logs sanitized client-side media error telemetry and returns `204 No Content`.
 - `GET` / `HEAD` `*` — Serves static files from `public/` via `env.ASSETS`.
-- `POST /api/pull?u=<access_token>` — Validates a claim code (`{ "code": "BOX-ALIC-5B8C66" }`), checks optional user token ownership, rolls an item from `src/catalog.json` (guaranteeing a `rare` or `secret` pull after 9 consecutive `common` pulls), atomically marks the code as claimed, and records the pull (`is_new_unlock`) in D1.
-- `POST /api/client-error` — Logs client-side error telemetry and returns `204 No Content`.
 
 ## Deployment
 

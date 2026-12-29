@@ -1,4 +1,5 @@
 -- Clean up existing seed data (optional, for clean testing)
+DELETE FROM daily_free_claims;
 DELETE FROM pulls;
 DELETE FROM claim_codes;
 DELETE FROM users;

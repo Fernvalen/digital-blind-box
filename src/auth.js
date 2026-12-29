@@ -81,24 +81,26 @@ export async function verifyFirebaseToken(request, env) {
 /**
  * Upserts a user in D1 keyed by firebase_uid and returns the canonical user row.
  */
-export async function upsertUserFromClaims(db, claims) {
+export async function upsertUserFromClaims(db, claims, timeZone = null) {
   const nowUtc = new Date().toISOString();
   const accountType = claims.isAnonymous ? "guest" : "registered";
   const newId = `usr_${claims.uid}`;
+  const normalizedTz = typeof timeZone === "string" && timeZone.trim() ? timeZone.trim() : null;
 
   await db
     .prepare(
       `INSERT INTO users (
          id, firebase_uid, email, display_name, avatar_url,
-         account_type, is_anonymous, created_at_utc, updated_at_utc
+         account_type, is_anonymous, timezone, created_at_utc, updated_at_utc
        )
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(firebase_uid) DO UPDATE SET
          email = COALESCE(excluded.email, users.email),
          display_name = COALESCE(excluded.display_name, users.display_name),
          avatar_url = COALESCE(excluded.avatar_url, users.avatar_url),
          account_type = excluded.account_type,
          is_anonymous = excluded.is_anonymous,
+         timezone = COALESCE(users.timezone, excluded.timezone),
          updated_at_utc = excluded.updated_at_utc`
     )
     .bind(
@@ -109,6 +111,7 @@ export async function upsertUserFromClaims(db, claims) {
       claims.avatarUrl,
       accountType,
       claims.isAnonymous ? 1 : 0,
+      normalizedTz,
       nowUtc,
       nowUtc
     )
@@ -116,7 +119,7 @@ export async function upsertUserFromClaims(db, claims) {
 
   return db
     .prepare(
-      `SELECT id, firebase_uid, email, display_name, avatar_url, account_type, is_anonymous
+      `SELECT id, firebase_uid, email, display_name, avatar_url, account_type, is_anonymous, timezone
        FROM users
        WHERE firebase_uid = ?`
     )
@@ -190,7 +193,7 @@ export async function linkLegacyAccount(db, claims, legacyToken) {
     return { ok: true, mode: "bound_in_place", userId: legacyUser.id };
   }
 
-  // Case B: Merge legacy pulls & claim_codes into the existing Firebase user atomically
+  // Case B: Merge legacy pulls, claim_codes & daily_free_claims into the existing Firebase user atomically
   await db.batch([
     db
       .prepare("UPDATE pulls SET user_id = ? WHERE user_id = ?")
@@ -198,6 +201,12 @@ export async function linkLegacyAccount(db, claims, legacyToken) {
     db
       .prepare("UPDATE claim_codes SET user_id = ? WHERE user_id = ?")
       .bind(existingFirebaseUser.id, legacyUser.id),
+    db
+      .prepare("UPDATE OR IGNORE daily_free_claims SET user_id = ? WHERE user_id = ?")
+      .bind(existingFirebaseUser.id, legacyUser.id),
+    db
+      .prepare("DELETE FROM daily_free_claims WHERE user_id = ?")
+      .bind(legacyUser.id),
     db.prepare("DELETE FROM users WHERE id = ?").bind(legacyUser.id)
   ]);
 
