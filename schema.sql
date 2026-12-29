@@ -10,6 +10,8 @@ CREATE TABLE IF NOT EXISTS users (
   is_anonymous INTEGER NOT NULL DEFAULT 0,
   timezone TEXT,
   timezone_updated_at_utc TEXT,
+  star_points INTEGER NOT NULL DEFAULT 0,
+  default_avatar_id TEXT,
   created_at_utc TEXT NOT NULL,
   updated_at_utc TEXT
 );
@@ -52,3 +54,21 @@ CREATE TABLE IF NOT EXISTS daily_free_claims (
   PRIMARY KEY (user_id, day_key),
   FOREIGN KEY (user_id) REFERENCES users(id)
 );
+
+-- 5. Arena Scores & Daily Star Points Ledger
+CREATE TABLE IF NOT EXISTS arena_scores (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  game_id TEXT NOT NULL,
+  mode TEXT NOT NULL DEFAULT 'solo',
+  score INTEGER NOT NULL,
+  star_points_awarded INTEGER NOT NULL DEFAULT 0,
+  is_daily_bonus INTEGER NOT NULL DEFAULT 0,
+  avatar_item_id TEXT,
+  day_key TEXT NOT NULL,
+  created_at_utc TEXT NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_arena_scores_user_day ON arena_scores(user_id, day_key);
+CREATE INDEX IF NOT EXISTS idx_arena_scores_user_game_day ON arena_scores(user_id, game_id, day_key);

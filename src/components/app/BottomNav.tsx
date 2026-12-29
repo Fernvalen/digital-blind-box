@@ -1,4 +1,5 @@
 import type { ActiveTab } from '../../lib/types';
+import { buildArenaUrl } from '../../lib/arena';
 import { useCollector } from './CollectorContext';
 
 const TABS: { id: ActiveTab; label: string; icon: React.ReactNode }[] = [
@@ -39,11 +40,11 @@ const TABS: { id: ActiveTab; label: string; icon: React.ReactNode }[] = [
 ];
 
 export default function BottomNav() {
-  const { activeTab, setActiveTab } = useCollector();
+  const { activeTab, setActiveTab, legacyToken } = useCollector();
 
   return (
     <nav
-      className="fixed bottom-0 left-0 right-0 z-40 grid grid-cols-3 border-t border-line bg-sidebar px-2 py-1.5 backdrop-blur-md md:hidden"
+      className="fixed bottom-0 left-0 right-0 z-40 grid grid-cols-4 border-t border-line bg-sidebar px-2 py-1.5 backdrop-blur-md md:hidden"
       role="tablist"
       aria-label="Mobile navigation"
     >
@@ -68,6 +69,17 @@ export default function BottomNav() {
           </button>
         );
       })}
+      <a
+        href={buildArenaUrl(undefined, legacyToken)}
+        className="flex flex-col items-center justify-center gap-0.5 rounded-xl border border-transparent bg-transparent px-2 py-2 text-[0.74rem] font-semibold text-muted no-underline transition-all duration-150"
+      >
+        <svg className="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+          <rect x="2" y="6" width="20" height="12" rx="3" />
+          <path d="M6 12h4M8 10v4" />
+          <path d="M15 11h.01M18 13h.01" />
+        </svg>
+        <span>Arena</span>
+      </a>
     </nav>
   );
 }

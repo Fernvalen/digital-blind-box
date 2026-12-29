@@ -1,4 +1,5 @@
 import type { ActiveTab } from '../../lib/types';
+import { buildArenaUrl } from '../../lib/arena';
 import { useCollector } from './CollectorContext';
 
 const NAV_ITEMS: { id: ActiveTab; label: string; icon: React.ReactNode }[] = [
@@ -39,7 +40,7 @@ const NAV_ITEMS: { id: ActiveTab; label: string; icon: React.ReactNode }[] = [
 ];
 
 export default function Sidebar() {
-  const { activeTab, setActiveTab, catalog, pulls } = useCollector();
+  const { activeTab, setActiveTab, catalog, pulls, legacyToken } = useCollector();
   const totalCatalog = catalog.length || 36;
   const uniqueOwned = new Set(pulls.map((p) => p.catalog_item_id)).size;
   const pct = totalCatalog > 0 ? Math.round((uniqueOwned / totalCatalog) * 100) : 0;
@@ -103,6 +104,21 @@ export default function Sidebar() {
             </button>
           );
         })}
+
+        <a
+          href={buildArenaUrl(undefined, legacyToken)}
+          className="mt-1 flex w-full items-center gap-3 rounded-xl border border-transparent bg-transparent px-3.5 py-3 text-left text-[0.92rem] font-semibold text-muted no-underline transition-all duration-150 hover:bg-surface-elevated hover:text-main"
+        >
+          <svg className="h-[18px] w-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+            <rect x="2" y="6" width="20" height="12" rx="3" />
+            <path d="M6 12h4M8 10v4" />
+            <path d="M15 11h.01M18 13h.01" />
+          </svg>
+          <span>Arena</span>
+          <span className="ml-auto rounded-full border border-line bg-input px-2 py-0.5 text-[0.68rem] font-bold uppercase tracking-[0.04em] text-accent-gold">
+            Play
+          </span>
+        </a>
       </nav>
 
       <div className="border-t border-line pt-4">

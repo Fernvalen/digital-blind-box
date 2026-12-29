@@ -1,0 +1,95 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  GLOBAL_DAILY_XP_CAP,
+  DAILY_FIRST_WIN_BONUS,
+  MODE_CAPS,
+  validateArenaSubmission,
+  computeBaseXpForScore,
+  calculatePointsAward,
+  isAvatarUnlocked
+} from '../worker/arena.js';
+
+test('validateArenaSubmission accepts valid cosmic_match solo payload', () => {
+  const result = validateArenaSubmission({
+    gameId: 'cosmic_match',
+    mode: 'solo',
+    score: 1240,
+    avatarItemId: 'zodiac_01_aries_common'
+  });
+
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.value, {
+    gameId: 'cosmic_match',
+    mode: 'solo',
+    score: 1240,
+    avatarItemId: 'zodiac_01_aries_common'
+  });
+});
+
+test('validateArenaSubmission rejects unknown, inactive, and out-of-range payloads', () => {
+  assert.equal(validateArenaSubmission(null).ok, false);
+  assert.equal(validateArenaSubmission({ gameId: 'unknown', score: 100 }).ok, false);
+  assert.equal(validateArenaSubmission({ gameId: 'snack_drop', score: 100 }).ok, false);
+  assert.equal(validateArenaSubmission({ gameId: 'cosmic_match', mode: 'ranked_1v1', score: 100 }).ok, false);
+  assert.equal(validateArenaSubmission({ gameId: 'cosmic_match', score: -10 }).ok, false);
+  assert.equal(validateArenaSubmission({ gameId: 'cosmic_match', score: 99999 }).ok, false);
+  assert.equal(validateArenaSubmission({ gameId: 'cosmic_match', score: 12.5 }).ok, false);
+});
+
+test('calculatePointsAward applies daily first-win bonus once per day', () => {
+  const first = calculatePointsAward({
+    gameId: 'cosmic_match',
+    mode: 'solo',
+    score: 1000,
+    modeEarnedToday: 0,
+    globalEarnedToday: 0,
+    claimedDailyBonus: false
+  });
+  assert.equal(first.baseAwarded, computeBaseXpForScore('cosmic_match', 1000));
+  assert.equal(first.bonusAwarded, DAILY_FIRST_WIN_BONUS);
+  assert.equal(first.totalAwarded, first.baseAwarded + DAILY_FIRST_WIN_BONUS);
+
+  const second = calculatePointsAward({
+    gameId: 'cosmic_match',
+    mode: 'solo',
+    score: 1000,
+    modeEarnedToday: first.baseAwarded,
+    globalEarnedToday: first.totalAwarded,
+    claimedDailyBonus: true
+  });
+  assert.equal(second.bonusAwarded, 0);
+  assert.equal(second.totalAwarded, second.baseAwarded);
+});
+
+test('calculatePointsAward enforces mode cap and global daily cap', () => {
+  const nearModeCap = calculatePointsAward({
+    gameId: 'cosmic_match',
+    mode: 'solo',
+    score: 1500,
+    modeEarnedToday: MODE_CAPS.solo.dailyCap - 50,
+    globalEarnedToday: MODE_CAPS.solo.dailyCap - 50,
+    claimedDailyBonus: true
+  });
+  assert.equal(nearModeCap.baseAwarded, 50);
+  assert.equal(nearModeCap.cappedByMode, true);
+
+  const nearGlobalCap = calculatePointsAward({
+    gameId: 'cosmic_match',
+    mode: 'solo',
+    score: 1500,
+    modeEarnedToday: 0,
+    globalEarnedToday: GLOBAL_DAILY_XP_CAP - 100,
+    claimedDailyBonus: false
+  });
+  assert.equal(nearGlobalCap.totalAwarded, 100);
+  assert.equal(nearGlobalCap.cappedByGlobal, true);
+});
+
+test('isAvatarUnlocked checks Set and Array memberships safely', () => {
+  assert.equal(isAvatarUnlocked('a', new Set(['a', 'b'])), true);
+  assert.equal(isAvatarUnlocked('c', new Set(['a', 'b'])), false);
+  assert.equal(isAvatarUnlocked('b', ['a', 'b']), true);
+  assert.equal(isAvatarUnlocked('', ['a', 'b']), false);
+  assert.equal(isAvatarUnlocked('a', null), false);
+});

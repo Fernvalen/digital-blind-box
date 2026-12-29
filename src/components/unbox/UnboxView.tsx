@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import confetti from 'canvas-confetti';
 import { authFetch, getCurrentFirebaseUser } from '../../lib/auth';
+import { buildArenaUrl, setStoredActiveAvatar } from '../../lib/arena';
 import { formatClaimCode } from '../../lib/code-input';
 import { reportClientError } from '../../lib/telemetry';
 import type { CatalogItem, DailyFreePullStatus, PullRecord } from '../../lib/types';
@@ -259,6 +260,7 @@ export default function UnboxView() {
         if (pendingPull) {
           recordPull(pendingPull, rarity);
         }
+        setStoredActiveAvatar(pendingItem.id);
         setStageMode('reveal');
 
         if (rarity === 'rare') {
@@ -511,17 +513,29 @@ export default function UnboxView() {
               </div>
             </div>
 
-            <div className="mt-1.5 grid w-full max-w-[360px] grid-cols-2 gap-3">
-              <button type="button" onClick={resetForm} className="btn-primary w-full">
-                Open Another Box
-              </button>
+            <div className="mt-1.5 flex w-full max-w-[360px] flex-col gap-2.5">
               <button
                 type="button"
-                onClick={() => setActiveTab('VAULT')}
-                className="btn-secondary w-full"
+                onClick={() => {
+                  setStoredActiveAvatar(pendingItem.id);
+                  window.location.href = buildArenaUrl(pendingItem.id, legacyToken);
+                }}
+                className="btn-primary w-full"
               >
-                View in Vault
+                Play with {pendingItem.name}
               </button>
+              <div className="grid w-full grid-cols-2 gap-3">
+                <button type="button" onClick={resetForm} className="btn-secondary w-full">
+                  Open Another Box
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('VAULT')}
+                  className="btn-secondary w-full"
+                >
+                  View in Vault
+                </button>
+              </div>
             </div>
           </div>
         )}

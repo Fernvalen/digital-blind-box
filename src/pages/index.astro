@@ -52,6 +52,7 @@ import FeatureStrip from '../components/landing/FeatureStrip.astro';
       const toggleBtn = document.getElementById('landing-theme-toggle');
       const sessionPill = document.getElementById('landing-session-pill');
       const enterLink = document.getElementById('enter-app-link') as HTMLAnchorElement | null;
+      const arenaLink = document.getElementById('landing-arena-link') as HTMLAnchorElement | null;
 
       function syncThemeIcons() {
         const theme = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
@@ -86,6 +87,9 @@ import FeatureStrip from '../components/landing/FeatureStrip.astro';
         }
         if (enterLink) {
           enterLink.href = `/app?u=${encodeURIComponent(token)}`;
+        }
+        if (arenaLink) {
+          arenaLink.href = `/arena?u=${encodeURIComponent(token)}`;
         }
         if (sessionPill) {
           sessionPill.textContent = 'Legacy Link Ready';

@@ -8,6 +8,15 @@ import {
   selectPullPool,
   rollItem
 } from './game.js';
+import {
+  GLOBAL_DAILY_XP_CAP,
+  DAILY_FIRST_WIN_BONUS,
+  MODE_CAPS,
+  listArenaGames,
+  validateArenaSubmission,
+  calculatePointsAward,
+  isAvatarUnlocked
+} from './arena.js';
 
 function getRequestTimeZone(request) {
   const raw = request.headers.get("X-User-Timezone");
@@ -40,6 +49,10 @@ export default {
     // 2. API GET Endpoints (must run before static assets fallback)
     if (request.method === "GET" && url.pathname === "/api/bootstrap") {
       return handleBootstrap(request, url, env);
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/arena/status") {
+      return handleArenaStatus(request, url, env);
     }
 
     // 3. Serve static assets for non-API GET / HEAD requests
@@ -81,6 +94,14 @@ export default {
 
     if (url.pathname === "/api/auth/link-legacy") {
       return handleLinkLegacy(request, env);
+    }
+
+    if (url.pathname === "/api/arena/avatar") {
+      return handleArenaAvatar(request, url, env);
+    }
+
+    if (url.pathname === "/api/arena/submit") {
+      return handleArenaSubmit(request, url, env);
     }
 
     return createJsonResponse({ error: "Endpoint not found" }, 404);
@@ -438,6 +459,269 @@ async function executePullForUser(db, targetUserId, claimCodeLabel, nowUtc, dayK
       created_at_utc: nowUtc
     }
   };
+}
+
+async function getArenaSnapshot(db, userRecord, userTimeZone) {
+  const { dayKey, nextResetUtc, timeZone } = getDayInfoForTimezone(userTimeZone);
+  const games = listArenaGames();
+
+  if (!userRecord) {
+    return {
+      guest: true,
+      starPoints: 0,
+      defaultAvatarId: null,
+      unlockedItemIds: [],
+      dailyXp: {
+        earned: 0,
+        cap: GLOBAL_DAILY_XP_CAP,
+        bonusAvailable: false,
+        bonusAmount: DAILY_FIRST_WIN_BONUS,
+        modeEarned: { solo: 0 },
+        modeCap: { solo: MODE_CAPS.solo.dailyCap },
+        nextResetUtc,
+        timeZone
+      },
+      bestScores: {},
+      games
+    };
+  }
+
+  const [userMeta, unlockedResult, todayTotalsResult, bonusRow, bestScoresResult] = await Promise.all([
+    db.prepare("SELECT star_points, default_avatar_id FROM users WHERE id = ?")
+      .bind(userRecord.id)
+      .first(),
+    db.prepare("SELECT DISTINCT catalog_item_id FROM pulls WHERE user_id = ?")
+      .bind(userRecord.id)
+      .all(),
+    db.prepare(
+      `SELECT mode, COALESCE(SUM(star_points_awarded), 0) AS total_xp
+       FROM arena_scores
+       WHERE user_id = ? AND day_key = ?
+       GROUP BY mode`
+    ).bind(userRecord.id, dayKey).all(),
+    db.prepare(
+      `SELECT 1 FROM arena_scores
+       WHERE user_id = ? AND day_key = ? AND is_daily_bonus = 1
+       LIMIT 1`
+    ).bind(userRecord.id, dayKey).first(),
+    db.prepare(
+      `SELECT game_id, MAX(score) AS best_score
+       FROM arena_scores
+       WHERE user_id = ?
+       GROUP BY game_id`
+    ).bind(userRecord.id).all()
+  ]);
+
+  const unlockedItemIds = (unlockedResult?.results || []).map((row) => row.catalog_item_id);
+  const modeEarned = { solo: 0 };
+  let globalEarned = 0;
+
+  for (const row of todayTotalsResult?.results || []) {
+    const amount = Number(row.total_xp) || 0;
+    modeEarned[row.mode] = amount;
+    globalEarned += amount;
+  }
+
+  const bestScores = {};
+  for (const row of bestScoresResult?.results || []) {
+    bestScores[row.game_id] = Number(row.best_score) || 0;
+  }
+
+  return {
+    guest: false,
+    starPoints: Number(userMeta?.star_points) || 0,
+    defaultAvatarId: userMeta?.default_avatar_id || null,
+    unlockedItemIds,
+    dailyXp: {
+      earned: globalEarned,
+      cap: GLOBAL_DAILY_XP_CAP,
+      bonusAvailable: !bonusRow,
+      bonusAmount: DAILY_FIRST_WIN_BONUS,
+      modeEarned,
+      modeCap: { solo: MODE_CAPS.solo.dailyCap },
+      nextResetUtc,
+      timeZone
+    },
+    bestScores,
+    games
+  };
+}
+
+async function handleArenaStatus(request, url, env) {
+  try {
+    const resolved = await resolveRequestUser(request, url, env);
+    if (!resolved.ok) return resolved.response;
+
+    const userTimeZone = resolveUserTimeZone(resolved.user, request);
+    const snapshot = await getArenaSnapshot(env.DB, resolved.user, userTimeZone);
+    return createJsonResponse(snapshot, 200);
+  } catch (err) {
+    console.error("Arena Status Error:", err);
+    return createJsonResponse({ error: "Internal Server Error" }, 500);
+  }
+}
+
+async function handleArenaAvatar(request, url, env) {
+  try {
+    const resolved = await resolveRequestUser(request, url, env);
+    if (!resolved.ok) return resolved.response;
+    if (!resolved.user) {
+      return createJsonResponse({ error: "Sign in to set a default avatar." }, 401);
+    }
+
+    const body = await request.json().catch(() => null);
+    const itemId = typeof body?.itemId === "string" ? body.itemId.trim() : "";
+    if (!itemId) {
+      return createJsonResponse({ error: "Avatar itemId is required." }, 400);
+    }
+
+    const catalogItem = catalog.items.find((item) => item.id === itemId);
+    if (!catalogItem) {
+      return createJsonResponse({ error: "Unknown figurine." }, 404);
+    }
+
+    const unlockedResult = await env.DB.prepare(
+      "SELECT DISTINCT catalog_item_id FROM pulls WHERE user_id = ?"
+    ).bind(resolved.user.id).all();
+    const unlockedIds = new Set((unlockedResult?.results || []).map((r) => r.catalog_item_id));
+
+    if (!isAvatarUnlocked(itemId, unlockedIds)) {
+      return createJsonResponse({ error: "You can only equip figurines you have unlocked." }, 403);
+    }
+
+    await env.DB.prepare(
+      "UPDATE users SET default_avatar_id = ?, updated_at_utc = ? WHERE id = ?"
+    ).bind(itemId, new Date().toISOString(), resolved.user.id).run();
+
+    return createJsonResponse({ success: true, defaultAvatarId: itemId }, 200);
+  } catch (err) {
+    console.error("Arena Avatar Error:", err);
+    return createJsonResponse({ error: "Internal Server Error" }, 500);
+  }
+}
+
+async function handleArenaSubmit(request, url, env) {
+  try {
+    const resolved = await resolveRequestUser(request, url, env);
+    if (!resolved.ok) return resolved.response;
+    if (!resolved.user) {
+      return createJsonResponse({ error: "Sign in to save scores and earn Star Points." }, 401);
+    }
+
+    const body = await request.json().catch(() => null);
+    const validation = validateArenaSubmission(body);
+    if (!validation.ok) {
+      return createJsonResponse({ error: validation.error }, 400);
+    }
+
+    const { gameId, mode, score, avatarItemId } = validation.value;
+    const userTimeZone = resolveUserTimeZone(resolved.user, request);
+    const { nowUtc, dayKey, nextResetUtc, timeZone } = getDayInfoForTimezone(userTimeZone);
+
+    // Fetch current day totals and unlocked items
+    const [unlockedResult, todayTotalsResult, bonusRow] = await Promise.all([
+      env.DB.prepare("SELECT DISTINCT catalog_item_id FROM pulls WHERE user_id = ?")
+        .bind(resolved.user.id)
+        .all(),
+      env.DB.prepare(
+        `SELECT mode, COALESCE(SUM(star_points_awarded), 0) AS total_xp
+         FROM arena_scores
+         WHERE user_id = ? AND day_key = ?
+         GROUP BY mode`
+      ).bind(resolved.user.id, dayKey).all(),
+      env.DB.prepare(
+        `SELECT 1 FROM arena_scores
+         WHERE user_id = ? AND day_key = ? AND is_daily_bonus = 1
+         LIMIT 1`
+      ).bind(resolved.user.id, dayKey).first()
+    ]);
+
+    const unlockedIds = new Set((unlockedResult?.results || []).map((r) => r.catalog_item_id));
+    const safeAvatarId = avatarItemId && isAvatarUnlocked(avatarItemId, unlockedIds) ? avatarItemId : null;
+
+    let modeEarnedToday = 0;
+    let globalEarnedToday = 0;
+    for (const row of todayTotalsResult?.results || []) {
+      const amount = Number(row.total_xp) || 0;
+      globalEarnedToday += amount;
+      if (row.mode === mode) modeEarnedToday = amount;
+    }
+
+    const award = calculatePointsAward({
+      gameId,
+      mode,
+      score,
+      modeEarnedToday,
+      globalEarnedToday,
+      claimedDailyBonus: Boolean(bonusRow)
+    });
+
+    const scoreId = `arena_${crypto.randomUUID()}`;
+    const isDailyBonus = award.bonusAwarded > 0 ? 1 : 0;
+
+    await env.DB.batch([
+      env.DB.prepare(
+        `INSERT INTO arena_scores (
+           id, user_id, game_id, mode, score, star_points_awarded,
+           is_daily_bonus, avatar_item_id, day_key, created_at_utc
+         )
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).bind(
+        scoreId,
+        resolved.user.id,
+        gameId,
+        mode,
+        score,
+        award.totalAwarded,
+        isDailyBonus,
+        safeAvatarId,
+        dayKey,
+        nowUtc
+      ),
+      env.DB.prepare(
+        `UPDATE users
+         SET star_points = COALESCE(star_points, 0) + ?, updated_at_utc = ?
+         WHERE id = ?`
+      ).bind(award.totalAwarded, nowUtc, resolved.user.id)
+    ]);
+
+    const [updatedUser, bestRow] = await Promise.all([
+      env.DB.prepare("SELECT star_points FROM users WHERE id = ?")
+        .bind(resolved.user.id)
+        .first(),
+      env.DB.prepare("SELECT MAX(score) AS best_score FROM arena_scores WHERE user_id = ? AND game_id = ?")
+        .bind(resolved.user.id, gameId)
+        .first()
+    ]);
+
+    return createJsonResponse({
+      success: true,
+      scoreId,
+      gameId,
+      mode,
+      score,
+      bestScore: Number(bestRow?.best_score) || score,
+      pointsAwarded: award.totalAwarded,
+      baseAwarded: award.baseAwarded,
+      bonusAwarded: award.bonusAwarded,
+      cappedByMode: award.cappedByMode,
+      cappedByGlobal: award.cappedByGlobal,
+      starPoints: Number(updatedUser?.star_points) || 0,
+      dailyXp: {
+        earned: award.globalEarnedAfter,
+        cap: award.globalCap,
+        bonusAvailable: !bonusRow && award.bonusAwarded === 0,
+        bonusAmount: DAILY_FIRST_WIN_BONUS,
+        modeEarned: { [mode]: award.modeEarnedAfter },
+        modeCap: { [mode]: award.modeCap },
+        nextResetUtc,
+        timeZone
+      }
+    }, 200);
+  } catch (err) {
+    console.error("Arena Submit Error:", err);
+    return createJsonResponse({ error: "Internal Server Error" }, 500);
+  }
 }
 
 /**

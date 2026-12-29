@@ -56,3 +56,50 @@ export interface BootstrapResponse {
   pulls: PullRecord[];
   pityCount: number;
 }
+
+export interface ArenaGameInfo {
+  id: string;
+  name: string;
+  status: 'active' | 'coming_soon';
+  allowedModes: string[];
+  maxScore: number;
+  description: string;
+}
+
+export interface ArenaDailyXp {
+  earned: number;
+  cap: number;
+  bonusAvailable: boolean;
+  bonusAmount: number;
+  modeEarned: Record<string, number>;
+  modeCap: Record<string, number>;
+  nextResetUtc: string | null;
+  timeZone: string;
+}
+
+export interface ArenaStatusResponse {
+  guest: boolean;
+  starPoints: number;
+  defaultAvatarId: string | null;
+  unlockedItemIds: string[];
+  dailyXp: ArenaDailyXp;
+  bestScores: Record<string, number>;
+  games: ArenaGameInfo[];
+}
+
+export interface ArenaSubmitResponse {
+  success?: boolean;
+  error?: string;
+  scoreId?: string;
+  gameId?: string;
+  mode?: string;
+  score?: number;
+  bestScore?: number;
+  pointsAwarded?: number;
+  baseAwarded?: number;
+  bonusAwarded?: number;
+  cappedByMode?: boolean;
+  cappedByGlobal?: boolean;
+  starPoints?: number;
+  dailyXp?: ArenaDailyXp;
+}
