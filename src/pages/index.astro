@@ -22,7 +22,7 @@ import FeatureStrip from '../components/landing/FeatureStrip.astro';
           <div class="mt-1 flex w-full flex-wrap items-center gap-3">
             <a
               id="enter-app-link"
-              href="/app"
+              href="/app?tab=unbox"
               class="btn-primary group inline-flex w-auto items-center justify-center gap-2 px-7 py-3.5 text-base no-underline"
             >
               <span id="enter-app-label">Enter Collection</span>
@@ -47,6 +47,7 @@ import FeatureStrip from '../components/landing/FeatureStrip.astro';
 
   <script>
     import { initAuth, isFirebaseConfigured, subscribeAuthState } from '../lib/auth';
+    import { buildAppUrl } from '../lib/nav';
 
     let unsubscribeLandingAuth: (() => void) | null = null;
 
@@ -90,7 +91,7 @@ import FeatureStrip from '../components/landing/FeatureStrip.astro';
           // Ignore storage restrictions
         }
         if (enterLink) {
-          enterLink.href = `/app?u=${encodeURIComponent(token)}`;
+          enterLink.href = buildAppUrl('UNBOX', token);
         }
         if (arenaLink) {
           arenaLink.href = `/arena?u=${encodeURIComponent(token)}`;

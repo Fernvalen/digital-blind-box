@@ -17,6 +17,11 @@ import {
   signOutUser,
   subscribeAuthState
 } from '../../lib/auth';
+import {
+  getTabPageTitle,
+  parseTabFromSearch,
+  updateSearchWithTab
+} from '../../lib/nav';
 import type {
   ActiveTab,
   AuthModalMode,
@@ -67,7 +72,9 @@ interface CollectorContextValue {
 const CollectorContext = createContext<CollectorContextValue | null>(null);
 
 export function CollectorProvider({ children }: { children: React.ReactNode }) {
-  const [activeTab, setActiveTab] = useState<ActiveTab>('UNBOX');
+  const [activeTab, setActiveTabState] = useState<ActiveTab>(() =>
+    typeof window !== 'undefined' ? parseTabFromSearch(window.location.search) : 'UNBOX'
+  );
   const [theme, setTheme] = useState<ThemeMode>('dark');
   const [vaultFilter, setVaultFilter] = useState<VaultFilter>('all');
   const [seriesName, setSeriesName] = useState('Celestial Snack-Animals Series 1');
@@ -95,6 +102,21 @@ export function CollectorProvider({ children }: { children: React.ReactNode }) {
     () => new Map(catalog.map((item) => [item.id, item])),
     [catalog]
   );
+
+  const setActiveTab = useCallback((nextTab: ActiveTab) => {
+    setActiveTabState(nextTab);
+    if (typeof window !== 'undefined') {
+      const nextSearch = updateSearchWithTab(window.location.search, nextTab);
+      if (nextSearch !== window.location.search) {
+        window.history.pushState(
+          {},
+          '',
+          `${window.location.pathname}${nextSearch}${window.location.hash}`
+        );
+      }
+      document.title = getTabPageTitle(nextTab);
+    }
+  }, []);
 
   const setStatus = useCallback((msg: string, type: '' | 'error' | 'success' = '') => {
     setStatusMsg(msg);
@@ -209,7 +231,14 @@ export function CollectorProvider({ children }: { children: React.ReactNode }) {
               setLegacyToken(null);
               clearPendingLegacyToken();
               if (window.location.search.includes('u=')) {
-                history.replaceState({}, '', window.location.pathname);
+                const params = new URLSearchParams(window.location.search);
+                params.delete('u');
+                const nextQuery = params.toString();
+                history.replaceState(
+                  {},
+                  '',
+                  `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ''}${window.location.hash}`
+                );
               }
             }
           } catch (err) {
@@ -232,6 +261,18 @@ export function CollectorProvider({ children }: { children: React.ReactNode }) {
     }
 
     return unsubscribe;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    document.title = getTabPageTitle(activeTab);
+    const handlePopState = () => {
+      const nextTab = parseTabFromSearch(window.location.search);
+      setActiveTabState(nextTab);
+      document.title = getTabPageTitle(nextTab);
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

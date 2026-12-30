@@ -22,6 +22,9 @@ import type {
   CatalogItem,
   PullRecord
 } from '../../lib/types';
+import { buildAppUrl } from '../../lib/nav';
+import AppBrand from '../nav/AppBrand';
+import ThemeToggleButton from '../nav/ThemeToggleButton';
 import CosmicMatch from './CosmicMatch';
 
 export default function ArenaApp() {
@@ -309,9 +312,10 @@ export default function ArenaApp() {
     [avatarLocked, isGuest, legacyToken, selectedAvatarId]
   );
 
-  const appBackHref = !getCurrentFirebaseUser() && legacyToken
-    ? `/app?u=${encodeURIComponent(legacyToken)}`
-    : '/app';
+  const appBackHref = buildAppUrl(
+    'UNBOX',
+    !getCurrentFirebaseUser() ? legacyToken : null
+  );
 
   const dailyXp = arenaStatus?.dailyXp;
   const globalPct =
@@ -323,14 +327,18 @@ export default function ArenaApp() {
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <header className="sticky top-0 z-30 flex items-center justify-between gap-4 border-b border-line bg-sidebar px-4 py-3 backdrop-blur-md sm:px-6">
-        <a href={appBackHref} className="flex items-center gap-3 text-main no-underline">
-          <div className="brand-mark" aria-hidden="true">✦</div>
-          <div>
-            <div className="text-[0.98rem] font-bold tracking-tight">Mini-Game Arena</div>
-            <div className="text-xs text-muted">Celestial Snacks • Series 1</div>
-          </div>
-        </a>
+      <header
+        className={[
+          'sticky top-0 z-30 items-center justify-between gap-4 border-b border-line bg-sidebar px-4 py-3 backdrop-blur-md sm:px-6',
+          activeGameId === 'cosmic_match' ? 'hidden sm:flex' : 'flex'
+        ].join(' ')}
+      >
+        <AppBrand
+          href={appBackHref}
+          title="Mini-Game Arena"
+          subtitle="Celestial Snacks • Series 1"
+          useViewTransition
+        />
 
         <div className="flex items-center gap-2">
           {!isGuest && dailyRewardsEnabled && (
@@ -341,27 +349,16 @@ export default function ArenaApp() {
           <a href={appBackHref} className="icon-btn no-underline">
             <span>← Collection</span>
           </a>
-          <button
-            type="button"
-            className="icon-btn"
-            aria-label="Toggle light or dark theme"
-            onClick={toggleTheme}
-          >
-            {theme === 'light' ? (
-              <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                <circle cx="12" cy="12" r="4" />
-                <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
-              </svg>
-            ) : (
-              <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
-              </svg>
-            )}
-          </button>
+          <ThemeToggleButton theme={theme} onToggle={toggleTheme} />
         </div>
       </header>
 
-      <main className="mx-auto flex w-full max-w-280 flex-1 flex-col gap-5 px-4 py-6 sm:px-6">
+      <main
+        className={[
+          'mx-auto flex w-full max-w-280 flex-1 flex-col sm:gap-5 sm:px-6 sm:py-6',
+          activeGameId === 'cosmic_match' ? 'gap-2.5 px-2.5 py-2' : 'gap-5 px-4 py-6'
+        ].join(' ')}
+      >
         {loading ? (
           <div className="panel p-8 text-center text-[0.95rem] text-muted">
             Loading Mini-Game Arena...
@@ -376,6 +373,9 @@ export default function ArenaApp() {
             dailyRewardsEnabled={dailyRewardsEnabled}
             bestScore={arenaStatus?.bestScores?.cosmic_match ?? 0}
             dailyXp={dailyRewardsEnabled ? (dailyXp ?? null) : null}
+            theme={theme}
+            collectionHref={appBackHref}
+            onToggleTheme={toggleTheme}
             onExit={() => setActiveGameId(null)}
             onSwitchAvatar={() => {
               setActiveGameId(null);

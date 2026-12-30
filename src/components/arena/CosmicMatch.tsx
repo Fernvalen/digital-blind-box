@@ -18,6 +18,9 @@ interface CosmicMatchProps {
   dailyRewardsEnabled: boolean;
   bestScore: number;
   dailyXp: ArenaDailyXp | null;
+  theme?: 'dark' | 'light';
+  collectionHref?: string;
+  onToggleTheme?: () => void;
   onExit: () => void;
   onSwitchAvatar: () => void;
   onSubmitScore: (score: number) => Promise<ArenaSubmitResponse | null>;
@@ -102,6 +105,9 @@ export default function CosmicMatch({
   dailyRewardsEnabled,
   bestScore,
   dailyXp,
+  theme = 'dark',
+  collectionHref = '/app',
+  onToggleTheme,
   onExit,
   onSwitchAvatar,
   onSubmitScore
@@ -122,8 +128,10 @@ export default function CosmicMatch({
   const [lockBoard, setLockBoard] = useState(false);
   const [recentMatchKeys, setRecentMatchKeys] = useState<string[]>([]);
   const [mismatchKeys, setMismatchKeys] = useState<string[]>([]);
+  const [menuOpen, setMenuOpen] = useState(false);
   const mismatchTimerRef = useRef<number | null>(null);
   const matchAnimTimerRef = useRef<number | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
 
   const matchedPairs = useMemo(
     () => deck.filter((card) => card.matched).length / 2,
@@ -141,6 +149,25 @@ export default function CosmicMatch({
       }
     };
   }, []);
+
+  // Close mobile overflow menu on outside click or Escape
+  useEffect(() => {
+    if (!menuOpen) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [menuOpen]);
 
   // Game clock
   useEffect(() => {
@@ -167,6 +194,7 @@ export default function CosmicMatch({
     setShowPenaltyFlash(false);
     setRecentMatchKeys([]);
     setMismatchKeys([]);
+    setMenuOpen(false);
     setElapsedSec(0);
     setStarted(false);
     setFinished(false);
@@ -286,10 +314,133 @@ export default function CosmicMatch({
   const bonusWarning = started && remainingSec > 0 && remainingSec <= 10;
 
   return (
-    <div className="animate-view-enter flex flex-col gap-5">
+    <div className="animate-view-enter flex flex-col gap-2.5 sm:gap-5">
       {/* Top Game HUD */}
-      <div className="panel flex flex-col gap-3 p-4 sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="panel relative z-20 flex flex-col gap-2 px-3 py-2.5 sm:gap-3 sm:p-5">
+        {/* Mobile Ultra-Compact Stats Strip */}
+        <div className="flex items-center justify-between gap-1.5 sm:hidden">
+          <button
+            type="button"
+            onClick={onExit}
+            aria-label="Back to Arena Hub"
+            className="icon-btn shrink-0 px-2 py-1.5 text-base leading-none"
+          >
+            ‹
+          </button>
+
+          <div className="flex min-w-0 flex-1 items-center justify-center gap-1.5">
+            <span className="pill pill-muted px-2 py-1 text-[0.72rem]">
+              {matchedPairs}/{PAIR_COUNT}
+            </span>
+            <div className="relative">
+              <span className="pill pill-muted px-2 py-1 text-[0.72rem]">
+                Moves {moves}
+              </span>
+              {showPenaltyFlash && (
+                <span
+                  role="status"
+                  aria-live="polite"
+                  className="animate-penalty-float pointer-events-none absolute -top-3.5 right-0 rounded-full border border-accent-red/60 bg-accent-red/20 px-1.5 py-0.5 text-[0.68rem] font-bold text-accent-red"
+                >
+                  -{WRONG_MATCH_PENALTY}
+                </span>
+              )}
+            </div>
+            <span
+              className={[
+                'pill px-2 py-1 text-[0.72rem] transition-colors',
+                bonusExpired
+                  ? 'pill-muted opacity-80'
+                  : bonusWarning
+                    ? 'border border-accent-red/50 bg-accent-red/15 text-accent-red animate-pulse'
+                    : 'pill-accent'
+              ].join(' ')}
+              title="Time left for bonus points"
+            >
+              {bonusExpired ? '0:00' : formatClock(remainingSec)}
+            </span>
+          </div>
+
+          <div className="relative flex shrink-0 items-center gap-1" ref={menuRef}>
+            <button
+              type="button"
+              onClick={restartGame}
+              aria-label="Restart game"
+              className="icon-btn px-2 py-1.5 text-sm leading-none"
+            >
+              ↻
+            </button>
+            <button
+              type="button"
+              onClick={() => setMenuOpen((prev) => !prev)}
+              aria-label="More options"
+              aria-expanded={menuOpen}
+              className="icon-btn px-2 py-1.5 text-sm leading-none"
+            >
+              ⋯
+            </button>
+
+            {menuOpen && (
+              <div className="animate-popover absolute right-0 top-full z-40 mt-2 w-56 rounded-xl border border-line-strong bg-surface-elevated p-2 shadow-card backdrop-blur-md">
+                <div className="border-b border-line px-2.5 pb-2 pt-1">
+                  <div className="flex items-center gap-1.5 text-sm font-bold text-main">
+                    <span>Cosmic Match</span>
+                    <span className="pill pill-accent px-1.5 py-0 text-[0.62rem]">Solo</span>
+                  </div>
+                  <p className="mt-0.5 text-[0.72rem] text-muted">
+                    Pair all 6 celestial snack-animals
+                  </p>
+                </div>
+
+                {isGuest && (
+                  <a
+                    href={collectionHref}
+                    className="mt-1.5 block rounded-lg border border-line bg-input px-2.5 py-2 text-[0.74rem] text-sub no-underline hover:border-accent-gold"
+                  >
+                    Guest mode — <span className="font-semibold text-accent-gold underline">Sign in</span> to save scores
+                  </a>
+                )}
+
+                <div className="mt-1.5 flex flex-col gap-1">
+                  {onToggleTheme && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onToggleTheme();
+                        setMenuOpen(false);
+                      }}
+                      className="flex w-full cursor-pointer items-center justify-between rounded-lg border-0 bg-transparent px-2.5 py-2 text-left text-[0.8rem] font-medium text-main hover:bg-input"
+                    >
+                      <span>Theme</span>
+                      <span className="text-xs text-muted">
+                        {theme === 'light' ? 'Light' : 'Dark'}
+                      </span>
+                    </button>
+                  )}
+                  <a
+                    href={collectionHref}
+                    className="block rounded-lg px-2.5 py-2 text-[0.8rem] font-medium text-main no-underline hover:bg-input"
+                  >
+                    ← Collection
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onExit();
+                    }}
+                    className="w-full cursor-pointer rounded-lg border-0 bg-transparent px-2.5 py-2 text-left text-[0.8rem] font-medium text-main hover:bg-input"
+                  >
+                    Back to Hub
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Desktop Header Row */}
+        <div className="hidden flex-wrap items-center justify-between gap-4 sm:flex">
           <div className="flex items-center gap-2">
             {companionEnabled && equippedAvatar?.poster && (
               <img
@@ -351,12 +502,12 @@ export default function CosmicMatch({
         </div>
 
         {!finished && (
-          <div className="flex items-center gap-3">
-            <span className="shrink-0 text-[0.75rem] font-semibold uppercase tracking-[0.05em] text-muted">
+          <div className="flex items-center gap-2.5 sm:gap-3">
+            <span className="shrink-0 text-[0.68rem] font-semibold uppercase tracking-[0.05em] text-muted sm:text-[0.75rem]">
               Time Bonus
             </span>
             {remainingSec === 0 ? (
-              <span className="text-[0.8rem] font-semibold text-muted">0 points</span>
+              <span className="text-[0.75rem] font-semibold text-muted sm:text-[0.8rem]">0 points</span>
             ) : (
               <div
                 className="h-1.5 flex-1 overflow-hidden rounded-full border border-line bg-input"
@@ -378,11 +529,11 @@ export default function CosmicMatch({
       </div>
 
       {isGuest && (
-        <div className="rounded-xl border border-line-strong bg-surface-elevated px-4 py-3 text-[0.85rem] text-sub">
+        <div className="hidden rounded-xl border border-line-strong bg-surface-elevated px-4 py-3 text-[0.85rem] text-sub sm:block">
           {dailyRewardsEnabled
             ? 'Playing as Guest — you can play full matches right away, but high scores and Daily XP are only saved for signed-in collectors. '
             : 'Playing as Guest — you can play full matches right away, but high scores are only saved for signed-in collectors. '}
-          <a href="/app" className="font-semibold text-accent-gold underline">
+          <a href={collectionHref} className="font-semibold text-accent-gold underline">
             Sign in in Collector App
           </a>
         </div>
@@ -390,8 +541,8 @@ export default function CosmicMatch({
 
       {/* Match Grid */}
       {!finished ? (
-        <div className="panel p-4 sm:p-6">
-          <div className="mx-auto grid max-w-[680px] grid-cols-3 gap-3 sm:grid-cols-4 sm:gap-3.5">
+        <div className="panel p-2 sm:p-6">
+          <div className="mx-auto grid max-w-[min(100%,calc((100dvh-120px)*0.75))] grid-cols-3 gap-2 sm:max-w-[680px] sm:grid-cols-4 sm:gap-3.5">
             {deck.map((card) => {
               const revealed = card.flipped || card.matched;
               const isRecentMatch = recentMatchKeys.includes(card.key);
@@ -565,6 +716,16 @@ export default function CosmicMatch({
               Back to Hub
             </button>
           </div>
+
+          {isGuest && (
+            <p className="text-[0.8rem] text-muted sm:hidden">
+              Guest mode —{' '}
+              <a href={collectionHref} className="font-semibold text-accent-gold underline">
+                Sign in in Collector App
+              </a>{' '}
+              to save high scores.
+            </p>
+          )}
         </div>
       )}
     </div>
