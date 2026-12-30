@@ -487,6 +487,32 @@
   }
 }
 
+@keyframes countdown-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.65);
+  }
+  35% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes sheet-up {
+  from {
+    opacity: 0;
+    transform: translateY(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .animate-match-pop {
   animation: match-pop 420ms ease-out;
 }
@@ -497,6 +523,14 @@
 
 .animate-penalty-float {
   animation: penalty-float 650ms ease-out forwards;
+}
+
+.animate-countdown-pop {
+  animation: countdown-pop 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-sheet-up {
+  animation: sheet-up 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -513,7 +547,9 @@
   .animate-media-step,
   .animate-match-pop,
   .animate-mismatch-shake,
-  .animate-penalty-float {
+  .animate-penalty-float,
+  .animate-countdown-pop,
+  .animate-sheet-up {
     animation: none !important;
   }
 

@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import confetti from 'canvas-confetti';
 import type { ArenaDailyXp, ArenaSubmitResponse, CatalogItem } from '../../lib/types';
+import GameRulesSheet from './GameRulesSheet';
+import ReadyButton from './ReadyButton';
+
+type GamePhase = 'ready' | 'countdown' | 'playing' | 'finished';
 
 interface DeckCard {
   key: string;
@@ -41,6 +45,7 @@ const BASE_SCORE = 1500;
 const WRONG_MATCH_PENALTY = 65;
 const BONUS_TIME_LIMIT_SEC = 30;
 const TIME_BONUS_PER_SEC = 20;
+const COUNTDOWN_START_SEC = 3;
 
 function shuffle<T>(items: T[]): T[] {
   const copy = [...items];
@@ -118,8 +123,9 @@ export default function CosmicMatch({
   const [wrongMatches, setWrongMatches] = useState(0);
   const [showPenaltyFlash, setShowPenaltyFlash] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
-  const [started, setStarted] = useState(false);
-  const [finished, setFinished] = useState(false);
+  const [phase, setPhase] = useState<GamePhase>('ready');
+  const [countdownSec, setCountdownSec] = useState(COUNTDOWN_START_SEC);
+  const [rulesOpen, setRulesOpen] = useState(false);
   const [finalBreakdown, setFinalBreakdown] = useState<ScoreBreakdown | null>(null);
   const finalScore = finalBreakdown?.totalScore ?? null;
   const [submitting, setSubmitting] = useState(false);
@@ -169,14 +175,36 @@ export default function CosmicMatch({
     };
   }, [menuOpen]);
 
+  // 3-second pre-game countdown
+  useEffect(() => {
+    if (phase !== 'countdown') return;
+    const timeout = window.setTimeout(() => {
+      if (countdownSec <= 1) {
+        setElapsedSec(0);
+        setPhase('playing');
+      } else {
+        setCountdownSec((prev) => prev - 1);
+      }
+    }, 1000);
+    return () => window.clearTimeout(timeout);
+  }, [phase, countdownSec]);
+
   // Game clock
   useEffect(() => {
-    if (!started || finished) return;
+    if (phase !== 'playing') return;
     const interval = window.setInterval(() => {
       setElapsedSec((prev) => prev + 1);
     }, 1000);
     return () => window.clearInterval(interval);
-  }, [started, finished]);
+  }, [phase]);
+
+  const startCountdown = useCallback(() => {
+    setRulesOpen(false);
+    setMenuOpen(false);
+    setElapsedSec(0);
+    setCountdownSec(COUNTDOWN_START_SEC);
+    setPhase('countdown');
+  }, []);
 
   const restartGame = useCallback(() => {
     if (mismatchTimerRef.current !== null) {
@@ -195,9 +223,10 @@ export default function CosmicMatch({
     setRecentMatchKeys([]);
     setMismatchKeys([]);
     setMenuOpen(false);
+    setRulesOpen(false);
     setElapsedSec(0);
-    setStarted(false);
-    setFinished(false);
+    setCountdownSec(COUNTDOWN_START_SEC);
+    setPhase('ready');
     setFinalBreakdown(null);
     setSubmitting(false);
     setSubmitResult(null);
@@ -209,7 +238,7 @@ export default function CosmicMatch({
     async (totalWrongMatches: number, totalSec: number) => {
       const breakdown = computeScore(totalWrongMatches, totalSec);
       setFinalBreakdown(breakdown);
-      setFinished(true);
+      setPhase('finished');
       confetti({ particleCount: 70, spread: 75, origin: { y: 0.6 } });
 
       if (isGuest) return;
@@ -232,11 +261,9 @@ export default function CosmicMatch({
   );
 
   const handleCardClick = (clickedKey: string) => {
-    if (lockBoard || finished) return;
+    if (phase !== 'playing' || lockBoard) return;
     const target = deck.find((c) => c.key === clickedKey);
     if (!target || target.flipped || target.matched) return;
-
-    if (!started) setStarted(true);
 
     const nextDeck = deck.map((card) =>
       card.key === clickedKey ? { ...card, flipped: true } : card
@@ -310,8 +337,9 @@ export default function CosmicMatch({
   const soloCap = effectiveDailyXp?.modeCap?.solo ?? 1000;
   const remainingSec = Math.max(0, BONUS_TIME_LIMIT_SEC - elapsedSec);
   const bonusPct = Math.round((remainingSec / BONUS_TIME_LIMIT_SEC) * 100);
-  const bonusExpired = started && remainingSec === 0;
-  const bonusWarning = started && remainingSec > 0 && remainingSec <= 10;
+  const bonusExpired = phase === 'playing' && remainingSec === 0;
+  const bonusWarning = phase === 'playing' && remainingSec > 0 && remainingSec <= 10;
+  const finished = phase === 'finished';
 
   return (
     <div className="animate-view-enter flex flex-col gap-2.5 sm:gap-5">
@@ -541,63 +569,126 @@ export default function CosmicMatch({
 
       {/* Match Grid */}
       {!finished ? (
-        <div className="panel p-2 sm:p-6">
-          <div className="mx-auto grid max-w-[min(100%,calc((100dvh-120px)*0.75))] grid-cols-3 gap-2 sm:max-w-[680px] sm:grid-cols-4 sm:gap-3.5">
-            {deck.map((card) => {
-              const revealed = card.flipped || card.matched;
-              const isRecentMatch = recentMatchKeys.includes(card.key);
-              const isMismatch = mismatchKeys.includes(card.key);
-              return (
-                <button
-                  key={card.key}
-                  type="button"
-                  disabled={card.matched}
-                  aria-label={revealed ? card.item.name : 'Hidden card'}
-                  onClick={() => handleCardClick(card.key)}
-                  className={[
-                    'group relative aspect-square cursor-pointer overflow-hidden rounded-2xl border transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-accent-purple',
-                    card.matched
-                      ? [
-                          'border-accent-green/70 bg-white opacity-95 shadow-[0_0_0_2px_rgba(74,222,128,0.25)]',
-                          isRecentMatch ? 'animate-match-pop' : ''
-                        ].join(' ')
-                      : isMismatch
-                        ? 'animate-mismatch-shake border-accent-red bg-white shadow-[0_0_0_2px_rgba(248,113,113,0.35)]'
-                        : revealed
-                          ? 'border-line-strong bg-white shadow-[0_8px_20px_rgba(0,0,0,0.25)]'
-                          : 'border-line-strong bg-surface-elevated hover:-translate-y-0.5 hover:border-accent-purple'
-                  ].join(' ')}
-                >
-                  {revealed ? (
-                    card.item.poster ? (
-                      <img
-                        src={card.item.poster}
-                        alt={card.item.name}
-                        className="h-full w-full bg-white object-cover"
-                      />
+        <>
+          <div className="panel relative overflow-hidden p-2 sm:p-6">
+            <div
+              className={[
+                'mx-auto grid max-w-[min(100%,calc((100dvh-176px)*0.75))] grid-cols-3 gap-2 transition-[filter,opacity] duration-200 sm:max-w-[680px] sm:grid-cols-4 sm:gap-3.5',
+                phase === 'ready' || phase === 'countdown'
+                  ? 'pointer-events-none select-none opacity-45 blur-[1.5px]'
+                  : ''
+              ].join(' ')}
+            >
+              {deck.map((card) => {
+                const revealed = card.flipped || card.matched;
+                const isRecentMatch = recentMatchKeys.includes(card.key);
+                const isMismatch = mismatchKeys.includes(card.key);
+                return (
+                  <button
+                    key={card.key}
+                    type="button"
+                    disabled={phase !== 'playing' || card.matched}
+                    aria-label={revealed ? card.item.name : 'Hidden card'}
+                    onClick={() => handleCardClick(card.key)}
+                    className={[
+                      'group relative aspect-square cursor-pointer overflow-hidden rounded-2xl border transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-accent-purple',
+                      card.matched
+                        ? [
+                            'border-accent-green/70 bg-white opacity-95 shadow-[0_0_0_2px_rgba(74,222,128,0.25)]',
+                            isRecentMatch ? 'animate-match-pop' : ''
+                          ].join(' ')
+                        : isMismatch
+                          ? 'animate-mismatch-shake border-accent-red bg-white shadow-[0_0_0_2px_rgba(248,113,113,0.35)]'
+                          : revealed
+                            ? 'border-line-strong bg-white shadow-[0_8px_20px_rgba(0,0,0,0.25)]'
+                            : 'border-line-strong bg-surface-elevated hover:-translate-y-0.5 hover:border-accent-purple'
+                    ].join(' ')}
+                  >
+                    {revealed ? (
+                      card.item.poster ? (
+                        <img
+                          src={card.item.poster}
+                          alt={card.item.name}
+                          className="h-full w-full bg-white object-cover"
+                        />
+                      ) : (
+                        <span className="text-xs font-bold text-slate-800">{card.item.name}</span>
+                      )
                     ) : (
-                      <span className="text-xs font-bold text-slate-800">{card.item.name}</span>
-                    )
-                  ) : (
-                    <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-muted">
-                      <span className="text-2xl text-accent-gold transition-transform duration-150 group-hover:scale-110">
-                        ✦
+                      <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-muted">
+                        <span className="text-2xl text-accent-gold transition-transform duration-150 group-hover:scale-110">
+                          ✦
+                        </span>
+                      </div>
+                    )}
+                    {card.matched && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute right-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-accent-green text-[0.7rem] font-bold text-slate-950 shadow-sm"
+                      >
+                        ✓
                       </span>
-                    </div>
-                  )}
-                  {card.matched && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute right-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-accent-green text-[0.7rem] font-bold text-slate-950 shadow-sm"
-                    >
-                      ✓
-                    </span>
-                  )}
-                </button>
-              );
-            })}
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Start Screen Overlay */}
+            {phase === 'ready' && (
+              <div className="absolute inset-0 z-10 flex items-center justify-center bg-bg/55 p-4 backdrop-blur-[2px]">
+                <div className="animate-modal-card flex w-full max-w-xs flex-col items-center gap-3.5 rounded-2xl border border-line-strong bg-surface/95 p-6 text-center shadow-2xl">
+                  <span className="pill pill-accent px-2.5 py-0.5 text-[0.7rem]">Classic</span>
+                  <h3 className="text-2xl font-extrabold tracking-tight text-main">
+                    Cosmic Match
+                  </h3>
+                  <p className="text-[0.86rem] text-muted">
+                    Match all {PAIR_COUNT} pairs before the {BONUS_TIME_LIMIT_SEC}s bonus runs out.
+                  </p>
+                  <ReadyButton
+                    mode="solo"
+                    status="idle"
+                    onToggleReady={startCountdown}
+                    className="mt-1 w-full"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setRulesOpen(true)}
+                    className="cursor-pointer border-0 bg-transparent p-1 text-[0.86rem] font-semibold text-accent-gold underline underline-offset-4 transition-opacity hover:opacity-85"
+                  >
+                    Game Rules
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* 3-Second Countdown Overlay */}
+            {phase === 'countdown' && (
+              <div
+                className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-bg/50 backdrop-blur-[2px]"
+                aria-live="assertive"
+                aria-atomic="true"
+              >
+                <span
+                  key={countdownSec}
+                  className="animate-countdown-pop flex h-24 w-24 items-center justify-center rounded-full border-2 border-accent-gold/70 bg-surface/95 text-5xl font-extrabold text-accent-gold shadow-2xl"
+                >
+                  {countdownSec}
+                </span>
+                <span className="text-[0.82rem] font-semibold uppercase tracking-[0.1em] text-main">
+                  Get Ready
+                </span>
+              </div>
+            )}
           </div>
-        </div>
+
+          {/* Bottom Controls Section */}
+          <div className="panel px-4 py-3 text-center">
+            <h3 className="text-sm font-bold uppercase tracking-[0.08em] text-main">
+              Classic
+            </h3>
+          </div>
+        </>
       ) : (
         <div className="panel mx-auto flex w-full max-w-[560px] flex-col items-center gap-4 p-6 text-center sm:p-8">
           <span className="pill pill-accent">Match Complete</span>
@@ -728,6 +819,17 @@ export default function CosmicMatch({
           )}
         </div>
       )}
+
+      <GameRulesSheet
+        open={rulesOpen}
+        onClose={() => setRulesOpen(false)}
+        pairCount={PAIR_COUNT}
+        baseScore={BASE_SCORE}
+        wrongMatchPenalty={WRONG_MATCH_PENALTY}
+        bonusTimeLimitSec={BONUS_TIME_LIMIT_SEC}
+        timeBonusPerSec={TIME_BONUS_PER_SEC}
+        dailyRewardsEnabled={dailyRewardsEnabled}
+      />
     </div>
   );
 }
