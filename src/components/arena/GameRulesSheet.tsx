@@ -5,6 +5,7 @@ interface GameRulesSheetProps {
   onClose: () => void;
   pairCount: number;
   baseScore: number;
+  minBaseScore: number;
   wrongMatchPenalty: number;
   bonusTimeLimitSec: number;
   timeBonusPerSec: number;
@@ -16,6 +17,7 @@ export default function GameRulesSheet({
   onClose,
   pairCount,
   baseScore,
+  minBaseScore,
   wrongMatchPenalty,
   bonusTimeLimitSec,
   timeBonusPerSec,
@@ -57,10 +59,10 @@ export default function GameRulesSheet({
               <h3 id="game-rules-title" className="text-lg font-bold tracking-tight text-main">
                 Cosmic Match Rules
               </h3>
-              <span className="pill pill-accent px-2 py-0.5 text-[0.68rem]">Classic</span>
+              <span className="pill pill-accent px-2 py-0.5 text-[0.68rem]">Extreme</span>
             </div>
             <p className="mt-0.5 text-[0.82rem] text-muted">
-              Flip cards two at a time to pair every Celestial Snack-Animal.
+              Match figurines across two separate 12-tile boards.
             </p>
           </div>
           <button
@@ -75,9 +77,22 @@ export default function GameRulesSheet({
 
         <div className="flex flex-col gap-2.5 overflow-y-auto pr-1 text-[0.88rem] text-sub">
           <div className="rounded-xl border border-line bg-surface-elevated p-3">
-            <div className="font-semibold text-main">Objective</div>
+            <div className="font-semibold text-main">Objective — Two Boards</div>
             <p className="mt-0.5 text-[0.84rem] text-muted">
-              Find all <strong className="text-main">{pairCount} matching pairs</strong> ({pairCount * 2} cards). When the 3-second countdown finishes, the board unlocks and the clock begins.
+              Find all <strong className="text-main">{pairCount} matching pairs</strong> across{' '}
+              <strong className="text-main">Board A</strong> ({pairCount} tiles, Gold/Indigo) and{' '}
+              <strong className="text-main">Board B</strong> ({pairCount} tiles, Teal/Cyan). There
+              are <strong className="text-main">no matches on the same board</strong>.
+            </p>
+          </div>
+
+          <div className="rounded-xl border border-line bg-surface-elevated p-3">
+            <div className="font-semibold text-main">Swap Board</div>
+            <p className="mt-0.5 text-[0.84rem] text-muted">
+              Flip a card on one board, tap <strong className="text-main">Swap Board</strong>, and
+              flip a card on the other board to test the pair. Picking two cards on the same board
+              counts as a mismatch (<strong className="text-accent-red">-{wrongMatchPenalty}</strong>{' '}
+              pts) and flips both cards back down.
             </p>
           </div>
 
@@ -90,12 +105,14 @@ export default function GameRulesSheet({
               </li>
               <li>
                 <strong className="text-main">Wrong Match Penalty:</strong>{' '}
-                <strong className="text-accent-red">-{wrongMatchPenalty}</strong> points per mismatch (minimum base score: 100).
+                <strong className="text-accent-red">-{wrongMatchPenalty}</strong> points per mismatch
+                (minimum base score: {minBaseScore}).
               </li>
               <li>
                 <strong className="text-main">Time Bonus:</strong>{' '}
-                <strong className="text-accent-gold">+{timeBonusPerSec}</strong> points per second left on the{' '}
-                <strong className="text-main">{bonusTimeLimitSec}s</strong> timer (up to +{maxTimeBonus.toLocaleString()} pts).
+                <strong className="text-accent-gold">+{timeBonusPerSec}</strong> points per second
+                left on the <strong className="text-main">{bonusTimeLimitSec}s</strong> timer (up to
+                +{maxTimeBonus.toLocaleString()} pts).
               </li>
             </ul>
           </div>

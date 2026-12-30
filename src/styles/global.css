@@ -533,6 +533,105 @@
   animation: sheet-up 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+/* Cosmic Match Extreme — Board B (Nebula Teal/Cyan) theme */
+.board-b-panel {
+  border-color: rgba(34, 211, 238, 0.45);
+  box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.12), 0 12px 32px rgba(6, 78, 99, 0.24);
+}
+
+.board-b-card-back {
+  background: linear-gradient(145deg, rgba(17, 94, 89, 0.85) 0%, rgba(14, 116, 144, 0.72) 100%);
+  border-color: rgba(34, 211, 238, 0.48);
+}
+
+.board-b-card-back:hover {
+  border-color: #22d3ee;
+}
+
+.board-b-glyph {
+  color: #67e8f9;
+}
+
+.board-b-pill {
+  background: rgba(34, 211, 238, 0.16);
+  border-color: rgba(34, 211, 238, 0.45);
+  color: #67e8f9;
+}
+
+.board-b-swap-btn {
+  background: linear-gradient(135deg, #0d9488 0%, #0891b2 100%);
+  color: #f0fdfa;
+  border: 1px solid rgba(34, 211, 238, 0.5);
+  box-shadow: 0 6px 20px rgba(8, 145, 178, 0.28);
+}
+
+.board-b-swap-btn:hover {
+  filter: brightness(1.08);
+}
+
+html[data-theme='light'] .board-b-panel {
+  border-color: rgba(8, 145, 178, 0.45);
+  box-shadow: 0 0 0 1px rgba(8, 145, 178, 0.1), 0 10px 26px rgba(14, 116, 144, 0.14);
+}
+
+html[data-theme='light'] .board-b-card-back {
+  background: linear-gradient(145deg, #ccfbf1 0%, #cffafe 100%);
+  border-color: rgba(8, 145, 178, 0.42);
+}
+
+html[data-theme='light'] .board-b-glyph {
+  color: #0e7490;
+}
+
+html[data-theme='light'] .board-b-pill {
+  background: rgba(8, 145, 178, 0.12);
+  border-color: rgba(8, 145, 178, 0.4);
+  color: #0e7490;
+}
+
+/* Cosmic Match Star Dust Celebration */
+.star-dust-particle {
+  position: fixed;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  font-size: 1em;
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: star-dust-drift var(--sd-duration, 900ms) cubic-bezier(0.16, 1, 0.3, 1) var(--sd-delay, 0ms) forwards;
+}
+
+.star-dust-mote {
+  border-radius: 9999px;
+  box-shadow: 0 0 8px currentColor, 0 0 14px rgba(196, 181, 253, 0.55);
+}
+
+.star-dust-sparkle {
+  font-size: calc(100% + 2px);
+  text-shadow: 0 0 10px currentColor, 0 0 18px rgba(251, 191, 36, 0.6);
+}
+
+@keyframes star-dust-drift {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.35) rotate(0deg);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(calc(-50% + var(--sd-tx) * 0.25), calc(-50% + var(--sd-ty) * 0.25)) scale(1.15) rotate(calc(var(--sd-rot) * 0.3));
+  }
+  55% {
+    opacity: 0.9;
+    transform: translate(calc(-50% + var(--sd-tx) * 0.72), calc(-50% + var(--sd-ty) * 0.72)) scale(0.95) rotate(calc(var(--sd-rot) * 0.75));
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--sd-tx)), calc(-50% + var(--sd-ty))) scale(0.15) rotate(var(--sd-rot));
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .shake,
   .burst-open,
@@ -549,7 +648,8 @@
   .animate-mismatch-shake,
   .animate-penalty-float,
   .animate-countdown-pop,
-  .animate-sheet-up {
+  .animate-sheet-up,
+  .star-dust-particle {
     animation: none !important;
   }
 

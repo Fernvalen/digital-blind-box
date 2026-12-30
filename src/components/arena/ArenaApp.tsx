@@ -330,7 +330,7 @@ export default function ArenaApp() {
       <header
         className={[
           'sticky top-0 z-30 items-center justify-between gap-4 border-b border-line bg-sidebar px-4 py-3 backdrop-blur-md sm:px-6',
-          activeGameId === 'cosmic_match' ? 'hidden sm:flex' : 'flex'
+          activeGameId === 'cosmic_match' ? 'hidden' : 'flex'
         ].join(' ')}
       >
         <AppBrand
