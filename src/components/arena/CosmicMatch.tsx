@@ -23,7 +23,21 @@ interface CosmicMatchProps {
   onSubmitScore: (score: number) => Promise<ArenaSubmitResponse | null>;
 }
 
+interface ScoreBreakdown {
+  basePoints: number;
+  wrongMatches: number;
+  penalty: number;
+  baseScore: number;
+  timeBonus: number;
+  totalScore: number;
+  remainingSec: number;
+}
+
 const PAIR_COUNT = 6; // 12-card 4x3 / 3x4 responsive grid
+const BASE_SCORE = 1500;
+const WRONG_MATCH_PENALTY = 65;
+const BONUS_TIME_LIMIT_SEC = 30;
+const TIME_BONUS_PER_SEC = 20;
 
 function shuffle<T>(items: T[]): T[] {
   const copy = [...items];
@@ -56,11 +70,21 @@ function buildDeck(catalog: CatalogItem[], equippedAvatar: CatalogItem | null): 
   return shuffle(doubled);
 }
 
-function computeScore(moves: number, elapsedSec: number): number {
-  const base = 1500;
-  const movePenalty = Math.max(0, moves - PAIR_COUNT) * 65;
-  const timePenalty = Math.max(0, elapsedSec - 15) * 12;
-  return Math.max(100, Math.min(5000, Math.round(base - movePenalty - timePenalty)));
+function computeScore(wrongMatches: number, elapsedSec: number): ScoreBreakdown {
+  const penalty = Math.max(0, wrongMatches) * WRONG_MATCH_PENALTY;
+  const baseScore = Math.max(100, BASE_SCORE - penalty);
+  const remainingSec = Math.max(0, BONUS_TIME_LIMIT_SEC - elapsedSec);
+  const timeBonus = remainingSec * TIME_BONUS_PER_SEC;
+  const totalScore = Math.min(5000, Math.round(baseScore + timeBonus));
+  return {
+    basePoints: BASE_SCORE,
+    wrongMatches: Math.max(0, wrongMatches),
+    penalty,
+    baseScore,
+    timeBonus,
+    totalScore,
+    remainingSec
+  };
 }
 
 function formatClock(sec: number): string {
@@ -85,26 +109,35 @@ export default function CosmicMatch({
   const [deck, setDeck] = useState<DeckCard[]>(() => buildDeck(catalog, equippedAvatar));
   const [flippedKeys, setFlippedKeys] = useState<string[]>([]);
   const [moves, setMoves] = useState(0);
+  const [wrongMatches, setWrongMatches] = useState(0);
+  const [showPenaltyFlash, setShowPenaltyFlash] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [started, setStarted] = useState(false);
   const [finished, setFinished] = useState(false);
-  const [finalScore, setFinalScore] = useState<number | null>(null);
+  const [finalBreakdown, setFinalBreakdown] = useState<ScoreBreakdown | null>(null);
+  const finalScore = finalBreakdown?.totalScore ?? null;
   const [submitting, setSubmitting] = useState(false);
   const [submitResult, setSubmitResult] = useState<ArenaSubmitResponse | null>(null);
   const [submitError, setSubmitError] = useState('');
   const [lockBoard, setLockBoard] = useState(false);
+  const [recentMatchKeys, setRecentMatchKeys] = useState<string[]>([]);
+  const [mismatchKeys, setMismatchKeys] = useState<string[]>([]);
   const mismatchTimerRef = useRef<number | null>(null);
+  const matchAnimTimerRef = useRef<number | null>(null);
 
   const matchedPairs = useMemo(
     () => deck.filter((card) => card.matched).length / 2,
     [deck]
   );
 
-  // Clean up mismatch timer
+  // Clean up animation timers
   useEffect(() => {
     return () => {
       if (mismatchTimerRef.current !== null) {
         window.clearTimeout(mismatchTimerRef.current);
+      }
+      if (matchAnimTimerRef.current !== null) {
+        window.clearTimeout(matchAnimTimerRef.current);
       }
     };
   }, []);
@@ -123,13 +156,21 @@ export default function CosmicMatch({
       window.clearTimeout(mismatchTimerRef.current);
       mismatchTimerRef.current = null;
     }
+    if (matchAnimTimerRef.current !== null) {
+      window.clearTimeout(matchAnimTimerRef.current);
+      matchAnimTimerRef.current = null;
+    }
     setDeck(buildDeck(catalog, equippedAvatar));
     setFlippedKeys([]);
     setMoves(0);
+    setWrongMatches(0);
+    setShowPenaltyFlash(false);
+    setRecentMatchKeys([]);
+    setMismatchKeys([]);
     setElapsedSec(0);
     setStarted(false);
     setFinished(false);
-    setFinalScore(null);
+    setFinalBreakdown(null);
     setSubmitting(false);
     setSubmitResult(null);
     setSubmitError('');
@@ -137,9 +178,9 @@ export default function CosmicMatch({
   }, [catalog, equippedAvatar]);
 
   const finishGame = useCallback(
-    async (totalMoves: number, totalSec: number) => {
-      const score = computeScore(totalMoves, totalSec);
-      setFinalScore(score);
+    async (totalWrongMatches: number, totalSec: number) => {
+      const breakdown = computeScore(totalWrongMatches, totalSec);
+      setFinalBreakdown(breakdown);
       setFinished(true);
       confetti({ particleCount: 70, spread: 75, origin: { y: 0.6 } });
 
@@ -147,7 +188,7 @@ export default function CosmicMatch({
       setSubmitting(true);
       setSubmitError('');
       try {
-        const res = await onSubmitScore(score);
+        const res = await onSubmitScore(breakdown.totalScore);
         if (res && res.success) {
           setSubmitResult(res);
         } else if (res?.error) {
@@ -191,12 +232,31 @@ export default function CosmicMatch({
       );
       setDeck(matchedDeck);
       setFlippedKeys([]);
+      setRecentMatchKeys([first.key, second.key]);
+      if (matchAnimTimerRef.current !== null) {
+        window.clearTimeout(matchAnimTimerRef.current);
+      }
+      matchAnimTimerRef.current = window.setTimeout(() => {
+        setRecentMatchKeys([]);
+        matchAnimTimerRef.current = null;
+      }, 450);
 
       const allMatched = matchedDeck.every((card) => card.matched);
       if (allMatched) {
-        void finishGame(nextMoves, elapsedSec);
+        void finishGame(wrongMatches, elapsedSec);
+      } else {
+        confetti({
+          particleCount: 14,
+          spread: 45,
+          startVelocity: 22,
+          origin: { y: 0.55 },
+          disableForReducedMotion: true
+        });
       }
     } else {
+      setWrongMatches((prev) => prev + 1);
+      setShowPenaltyFlash(true);
+      setMismatchKeys(nextFlipped);
       setLockBoard(true);
       mismatchTimerRef.current = window.setTimeout(() => {
         setDeck((prev) =>
@@ -205,6 +265,8 @@ export default function CosmicMatch({
           )
         );
         setFlippedKeys([]);
+        setShowPenaltyFlash(false);
+        setMismatchKeys([]);
         setLockBoard(false);
         mismatchTimerRef.current = null;
       }, 650);
@@ -218,46 +280,101 @@ export default function CosmicMatch({
       : 0;
   const soloEarned = effectiveDailyXp?.modeEarned?.solo ?? 0;
   const soloCap = effectiveDailyXp?.modeCap?.solo ?? 1000;
+  const remainingSec = Math.max(0, BONUS_TIME_LIMIT_SEC - elapsedSec);
+  const bonusPct = Math.round((remainingSec / BONUS_TIME_LIMIT_SEC) * 100);
+  const bonusExpired = started && remainingSec === 0;
+  const bonusWarning = started && remainingSec > 0 && remainingSec <= 10;
 
   return (
     <div className="animate-view-enter flex flex-col gap-5">
       {/* Top Game HUD */}
-      <div className="panel flex flex-wrap items-center justify-between gap-4 p-4 sm:p-5">
-        <div className="flex items-center gap-2">
-          {companionEnabled && equippedAvatar?.poster && (
-            <img
-              src={equippedAvatar.poster}
-              alt={equippedAvatar.name}
-              className={[
-                'h-12 w-12 rounded-xl border border-line bg-white object-cover',
-                avatarLocked ? 'contrast-70 brightness-85 grayscale' : ''
-              ].join(' ')}
-            />
-          )}
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-lg font-bold tracking-tight">Cosmic Match</h2>
-              <span className="pill pill-accent">Solo</span>
+      <div className="panel flex flex-col gap-3 p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-2">
+            {companionEnabled && equippedAvatar?.poster && (
+              <img
+                src={equippedAvatar.poster}
+                alt={equippedAvatar.name}
+                className={[
+                  'h-12 w-12 rounded-xl border border-line bg-white object-cover',
+                  avatarLocked ? 'contrast-70 brightness-85 grayscale' : ''
+                ].join(' ')}
+              />
+            )}
+            <div>
+              <div className="flex items-center gap-2">
+                <h2 className="text-lg font-bold tracking-tight">Cosmic Match</h2>
+                <span className="pill pill-accent">Solo</span>
+              </div>
+              <p className="text-[0.8rem] text-muted">
+                {companionEnabled && equippedAvatar
+                  ? `Companion: ${equippedAvatar.name}${avatarLocked ? ' (Guest)' : ''}`
+                  : 'Pair all 6 celestial snack-animals'}
+              </p>
             </div>
-            <p className="text-[0.8rem] text-muted">
-              {companionEnabled && equippedAvatar
-                ? `Companion: ${equippedAvatar.name}${avatarLocked ? ' (Guest)' : ''}`
-                : 'Pair all 6 celestial snack-animals'}
-            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="pill pill-muted">Pairs: {matchedPairs}/{PAIR_COUNT}</span>
+            <div className="relative">
+              <span className="pill pill-muted">Moves: {moves}</span>
+              {showPenaltyFlash && (
+                <span
+                  role="status"
+                  aria-live="polite"
+                  className="animate-penalty-float pointer-events-none absolute -top-3.5 right-0 rounded-full border border-accent-red/60 bg-accent-red/20 px-1.5 py-0.5 text-[0.7rem] font-bold text-accent-red"
+                >
+                  -{WRONG_MATCH_PENALTY}
+                </span>
+              )}
+            </div>
+            <span
+              className={[
+                'pill transition-colors',
+                bonusExpired
+                  ? 'pill-muted opacity-80'
+                  : bonusWarning
+                    ? 'border border-accent-red/50 bg-accent-red/15 text-accent-red animate-pulse'
+                    : 'pill-accent'
+              ].join(' ')}
+              title="Time left for bonus points"
+            >
+              {bonusExpired ? 'Bonus: 0:00 (Expired)' : `Bonus: ${formatClock(remainingSec)}`}
+            </span>
+            <button type="button" onClick={restartGame} className="icon-btn">
+              Restart
+            </button>
+            <button type="button" onClick={onExit} className="icon-btn">
+              Hub
+            </button>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="pill pill-muted">Pairs: {matchedPairs}/{PAIR_COUNT}</span>
-          <span className="pill pill-muted">Moves: {moves}</span>
-          <span className="pill pill-muted">Time: {formatClock(elapsedSec)}</span>
-          <button type="button" onClick={restartGame} className="icon-btn">
-            Restart
-          </button>
-          <button type="button" onClick={onExit} className="icon-btn">
-            Hub
-          </button>
-        </div>
+        {!finished && (
+          <div className="flex items-center gap-3">
+            <span className="shrink-0 text-[0.75rem] font-semibold uppercase tracking-[0.05em] text-muted">
+              Time Bonus
+            </span>
+            {remainingSec === 0 ? (
+              <span className="text-[0.8rem] font-semibold text-muted">0 points</span>
+            ) : (
+              <div
+                className="h-1.5 flex-1 overflow-hidden rounded-full border border-line bg-input"
+                aria-hidden="true"
+              >
+                <div
+                  className={[
+                    'h-full rounded-full transition-[width] duration-1000 ease-linear',
+                    bonusWarning
+                      ? 'bg-accent-red'
+                      : 'bg-linear-to-r from-accent-indigo to-accent-gold'
+                  ].join(' ')}
+                  style={{ width: `${bonusPct}%` }}
+                />
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {isGuest && (
@@ -277,6 +394,8 @@ export default function CosmicMatch({
           <div className="mx-auto grid max-w-[680px] grid-cols-3 gap-3 sm:grid-cols-4 sm:gap-3.5">
             {deck.map((card) => {
               const revealed = card.flipped || card.matched;
+              const isRecentMatch = recentMatchKeys.includes(card.key);
+              const isMismatch = mismatchKeys.includes(card.key);
               return (
                 <button
                   key={card.key}
@@ -287,10 +406,15 @@ export default function CosmicMatch({
                   className={[
                     'group relative aspect-square cursor-pointer overflow-hidden rounded-2xl border transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-accent-purple',
                     card.matched
-                      ? 'border-accent-green/70 bg-white opacity-90 shadow-[0_0_0_2px_rgba(34,197,94,0.25)]'
-                      : revealed
-                        ? 'border-line-strong bg-white shadow-[0_8px_20px_rgba(0,0,0,0.25)]'
-                        : 'border-line-strong bg-surface-elevated hover:-translate-y-0.5 hover:border-accent-purple'
+                      ? [
+                          'border-accent-green/70 bg-white opacity-95 shadow-[0_0_0_2px_rgba(74,222,128,0.25)]',
+                          isRecentMatch ? 'animate-match-pop' : ''
+                        ].join(' ')
+                      : isMismatch
+                        ? 'animate-mismatch-shake border-accent-red bg-white shadow-[0_0_0_2px_rgba(248,113,113,0.35)]'
+                        : revealed
+                          ? 'border-line-strong bg-white shadow-[0_8px_20px_rgba(0,0,0,0.25)]'
+                          : 'border-line-strong bg-surface-elevated hover:-translate-y-0.5 hover:border-accent-purple'
                   ].join(' ')}
                 >
                   {revealed ? (
@@ -310,6 +434,14 @@ export default function CosmicMatch({
                       </span>
                     </div>
                   )}
+                  {card.matched && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute right-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-accent-green text-[0.7rem] font-bold text-slate-950 shadow-sm"
+                    >
+                      ✓
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -327,6 +459,55 @@ export default function CosmicMatch({
               <> Best: <strong>{Math.max(bestScore, finalScore ?? 0).toLocaleString()}</strong>.</>
             )}
           </p>
+
+          {finalBreakdown && (
+            <div className="grid w-full grid-cols-2 gap-3 rounded-xl border border-line bg-surface-elevated p-3 text-center text-[0.82rem] sm:grid-cols-4">
+              <div>
+                <div className="text-muted">Base</div>
+                <div className="mt-0.5 text-base font-bold text-main">
+                  {finalBreakdown.basePoints.toLocaleString()}
+                </div>
+              </div>
+              <div>
+                <div className="text-muted">Wrong Matches</div>
+                <div
+                  className={[
+                    'mt-0.5 text-base font-bold',
+                    finalBreakdown.penalty > 0 ? 'text-accent-red' : 'text-main'
+                  ].join(' ')}
+                >
+                  {finalBreakdown.penalty > 0
+                    ? `-${finalBreakdown.penalty.toLocaleString()}`
+                    : '0'}
+                </div>
+                {finalBreakdown.wrongMatches > 0 && (
+                  <div className="text-[0.72rem] text-muted">
+                    ({finalBreakdown.wrongMatches}{' '}
+                    {finalBreakdown.wrongMatches === 1 ? 'miss' : 'misses'})
+                  </div>
+                )}
+              </div>
+              <div>
+                <div className="text-muted">Time Bonus</div>
+                <div
+                  className={[
+                    'mt-0.5 text-base font-bold',
+                    finalBreakdown.timeBonus > 0 ? 'text-accent-gold' : 'text-muted'
+                  ].join(' ')}
+                >
+                  {finalBreakdown.timeBonus > 0
+                    ? `+${finalBreakdown.timeBonus.toLocaleString()}`
+                    : '+0 (Expired)'}
+                </div>
+              </div>
+              <div>
+                <div className="text-muted">Total</div>
+                <div className="mt-0.5 text-base font-bold text-main">
+                  {finalBreakdown.totalScore.toLocaleString()}
+                </div>
+              </div>
+            </div>
+          )}
 
           {!isGuest && (submitting || submitError || (dailyRewardsEnabled && submitResult)) && (
             <div className="w-full rounded-xl border border-line bg-surface-elevated p-4 text-left">

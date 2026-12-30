@@ -443,6 +443,62 @@
   max-height: 82vh;
 }
 
+@keyframes match-pop {
+  0% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(74, 222, 128, 0.55);
+  }
+  45% {
+    transform: scale(1.06);
+    box-shadow: 0 0 0 6px rgba(251, 191, 36, 0.35), 0 0 18px rgba(74, 222, 128, 0.45);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 2px rgba(74, 222, 128, 0.25);
+  }
+}
+
+@keyframes mismatch-shake {
+  0%, 100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-5px);
+  }
+  40% {
+    transform: translateX(5px);
+  }
+  60% {
+    transform: translateX(-3px);
+  }
+  80% {
+    transform: translateX(3px);
+  }
+}
+
+@keyframes penalty-float {
+  0% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+}
+
+.animate-match-pop {
+  animation: match-pop 420ms ease-out;
+}
+
+.animate-mismatch-shake {
+  animation: mismatch-shake 400ms ease-in-out;
+}
+
+.animate-penalty-float {
+  animation: penalty-float 650ms ease-out forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .shake,
   .burst-open,
@@ -454,7 +510,10 @@
   .animate-modal-backdrop,
   .animate-modal-card,
   .animate-popover,
-  .animate-media-step {
+  .animate-media-step,
+  .animate-match-pop,
+  .animate-mismatch-shake,
+  .animate-penalty-float {
     animation: none !important;
   }
 

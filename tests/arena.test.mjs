@@ -138,3 +138,12 @@ test('calculatePointsAward returns zero when daily rewards feature flag is disab
   assert.equal(paused.cappedByMode, false);
   assert.equal(paused.cappedByGlobal, false);
 });
+
+test('computeBaseXpForScore scales cosmic_match scores with 2000 -> 300 XP cap', () => {
+  assert.equal(computeBaseXpForScore('cosmic_match', 100), 110);
+  assert.equal(computeBaseXpForScore('cosmic_match', 1240), 224);
+  assert.equal(computeBaseXpForScore('cosmic_match', 1835), 284);
+  assert.equal(computeBaseXpForScore('cosmic_match', 2000), 300);
+  assert.equal(computeBaseXpForScore('cosmic_match', 2100), 300);
+  assert.equal(computeBaseXpForScore('cosmic_match', 3000), 300);
+});

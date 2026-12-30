@@ -127,7 +127,7 @@ export function validateArenaSubmission(payload) {
  */
 export function computeBaseXpForScore(gameId, score) {
   if (gameId === 'cosmic_match') {
-    // 100 base completion XP + up to 200 bonus XP scaled by score (max 300 XP per match)
+    // 100 base completion XP + up to 200 bonus XP scaled by score (max 2000 -> 300 XP per match)
     const scaled = Math.round(score / 10);
     return Math.min(300, Math.max(50, 100 + Math.min(200, scaled)));
   }
