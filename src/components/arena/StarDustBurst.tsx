@@ -3,10 +3,22 @@ import type { CSSProperties } from 'react';
 
 export type StarDustVariant = 'match' | 'victory';
 
-interface StarDustBurstProps {
-  /** Incrementing identifier for each burst; 0 or null renders nothing. */
-  burstId: number;
+export interface StarDustOrigin {
+  x?: number;
+  y?: number;
+}
+
+export interface StarDustOptions {
   variant: StarDustVariant;
+  particleCount: number;
+  spread: number;
+  origin?: StarDustOrigin;
+  startVelocity?: number;
+}
+
+interface StarDustBurstProps extends StarDustOptions {
+  /** Incrementing identifier for each burst; 0 renders nothing. */
+  burstId: number;
 }
 
 interface DustParticle {
@@ -32,28 +44,40 @@ const STAR_DUST_COLORS = [
   '#ffffff'  // crisp starlight
 ];
 
-function createParticles(seed: number, variant: StarDustVariant): DustParticle[] {
+function createParticles(
+  seed: number,
+  variant: StarDustVariant,
+  particleCount: number,
+  spread: number,
+  origin: StarDustOrigin,
+  startVelocity: number
+): DustParticle[] {
   const isVictory = variant === 'victory';
-  const count = isVictory ? 54 : 18;
+  const count = Math.max(0, Math.round(particleCount));
+  const originX = (origin.x ?? 0.5) * 100;
+  const originY = (origin.y ?? 0.5) * 100;
+  const spreadRad = (spread * Math.PI) / 180;
+  // Straight up (-90deg in screen coordinates where +y is down)
+  const baseAngle = -Math.PI / 2;
+  const velocityScale = startVelocity / 45;
   const particles: DustParticle[] = [];
 
   for (let i = 0; i < count; i++) {
-    // Spread angles evenly with subtle jitter for an organic celestial burst
-    const baseAngle = (i / count) * Math.PI * 2;
-    const jitter = (((seed * 31 + i * 17) % 100) / 100 - 0.5) * 0.45;
-    const angle = baseAngle + jitter;
+    const r1 = ((seed * 13 + i * 29 + 7) % 100) / 100;
+    const r2 = ((seed * 19 + i * 37 + 11) % 100) / 100;
+    const r3 = ((seed * 23 + i * 43 + 3) % 100) / 100;
 
-    const r1 = ((seed * 13 + i * 29) % 100) / 100;
-    const r2 = ((seed * 19 + i * 37) % 100) / 100;
-    const r3 = ((seed * 23 + i * 43) % 100) / 100;
+    // Distribute across the exact spread cone centered upward
+    const t = count > 1 ? i / (count - 1) - 0.5 : 0;
+    const jitter = (r1 - 0.5) * (spreadRad / Math.max(4, count));
+    const angle = baseAngle + t * spreadRad + jitter;
 
-    const distance = isVictory
-      ? 90 + r1 * 230
-      : 36 + r1 * 90;
+    const minDist = (isVictory ? 95 : 55) * velocityScale;
+    const varDist = (isVictory ? 210 : 120) * velocityScale;
+    const distance = minDist + r2 * varDist;
 
     const tx = Math.cos(angle) * distance;
-    // Slight upward cosmic float
-    const ty = Math.sin(angle) * distance - (isVictory ? 35 + r2 * 45 : 14 + r2 * 20);
+    const ty = Math.sin(angle) * distance;
 
     particles.push({
       id: i,
@@ -63,24 +87,34 @@ function createParticles(seed: number, variant: StarDustVariant): DustParticle[]
       size: i % 3 === 0
         ? (isVictory ? 12 + r2 * 10 : 9 + r2 * 7)
         : (isVictory ? 3 + r2 * 5 : 2.5 + r2 * 3.5),
-      delay: Math.round(r3 * (isVictory ? 280 : 90)),
-      duration: Math.round((isVictory ? 1350 : 680) + r1 * (isVictory ? 550 : 240)),
+      delay: Math.round(r3 * (isVictory ? 240 : 80)),
+      duration: Math.round((isVictory ? 1350 : 720) + r1 * (isVictory ? 500 : 240)),
       rotate: Math.round((r2 - 0.5) * 180),
       color: STAR_DUST_COLORS[(seed + i * 5) % STAR_DUST_COLORS.length],
-      originX: isVictory ? 50 + (r1 - 0.5) * 34 : 50 + (r1 - 0.5) * 16,
-      originY: isVictory ? 46 + (r2 - 0.5) * 20 : 50 + (r2 - 0.5) * 12
+      originX,
+      originY
     });
   }
 
   return particles;
 }
 
-export default function StarDustBurst({ burstId, variant }: StarDustBurstProps) {
+export default function StarDustBurst({
+  burstId,
+  variant,
+  particleCount,
+  spread,
+  origin = { x: 0.5, y: 0.5 },
+  startVelocity = 45
+}: StarDustBurstProps) {
   const [visible, setVisible] = useState(false);
 
   const particles = useMemo(
-    () => (burstId > 0 ? createParticles(burstId, variant) : []),
-    [burstId, variant]
+    () =>
+      burstId > 0
+        ? createParticles(burstId, variant, particleCount, spread, origin, startVelocity)
+        : [],
+    [burstId, variant, particleCount, spread, origin.x, origin.y, startVelocity]
   );
 
   useEffect(() => {
@@ -89,7 +123,7 @@ export default function StarDustBurst({ burstId, variant }: StarDustBurstProps) 
       return;
     }
     setVisible(true);
-    const maxMs = variant === 'victory' ? 2250 : 1050;
+    const maxMs = variant === 'victory' ? 2250 : 1100;
     const timer = window.setTimeout(() => setVisible(false), maxMs);
     return () => window.clearTimeout(timer);
   }, [burstId, variant]);

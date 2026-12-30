@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import confetti from 'canvas-confetti';
 import {
   EXTREME_BASE_SCORE,
   EXTREME_BONUS_TIME_LIMIT_SEC,
@@ -16,6 +15,7 @@ import {
 import type { ArenaDailyXp, ArenaSubmitResponse, CatalogItem } from '../../lib/types';
 import GameRulesSheet from './GameRulesSheet';
 import ReadyButton from './ReadyButton';
+import StarDustBurst, { type StarDustOptions } from './StarDustBurst';
 
 type GamePhase = 'ready' | 'countdown' | 'playing' | 'finished';
 
@@ -81,6 +81,14 @@ export default function CosmicMatch({
   const [recentMatchKeys, setRecentMatchKeys] = useState<string[]>([]);
   const [mismatchKeys, setMismatchKeys] = useState<string[]>([]);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [starDust, setStarDust] = useState<{ id: number } & StarDustOptions>({
+    id: 0,
+    variant: 'match',
+    particleCount: 16,
+    spread: 48,
+    startVelocity: 24,
+    origin: { y: 0.55 }
+  });
   const mismatchTimerRef = useRef<number | null>(null);
   const matchAnimTimerRef = useRef<number | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
@@ -174,6 +182,7 @@ export default function CosmicMatch({
     setMismatchKeys([]);
     setMenuOpen(false);
     setRulesOpen(false);
+    setStarDust((prev) => ({ ...prev, id: 0 }));
     setElapsedSec(0);
     setCountdownSec(COUNTDOWN_START_SEC);
     setPhase('ready');
@@ -194,7 +203,13 @@ export default function CosmicMatch({
       const breakdown = computeExtremeScore(totalWrongMatches, totalSec);
       setFinalBreakdown(breakdown);
       setPhase('finished');
-      confetti({ particleCount: 75, spread: 80, origin: { y: 0.6 } });
+      setStarDust((prev) => ({
+        id: prev.id + 1,
+        variant: 'victory',
+        particleCount: 75,
+        spread: 80,
+        origin: { y: 0.6 }
+      }));
 
       if (isGuest) return;
       setSubmitting(true);
@@ -272,13 +287,14 @@ export default function CosmicMatch({
       if (allMatched) {
         void finishGame(wrongMatches, elapsedSec);
       } else {
-        confetti({
+        setStarDust((prev) => ({
+          id: prev.id + 1,
+          variant: 'match',
           particleCount: 16,
           spread: 48,
           startVelocity: 24,
-          origin: { y: 0.55 },
-          disableForReducedMotion: true
-        });
+          origin: { y: 0.55 }
+        }));
       }
     } else {
       setWrongMatches((prev) => prev + 1);
@@ -482,17 +498,6 @@ export default function CosmicMatch({
           </div>
         )}
       </div>
-
-      {isGuest && (
-        <div className="hidden rounded-xl border border-line-strong bg-surface-elevated px-4 py-3 text-[0.85rem] text-sub sm:block">
-          {dailyRewardsEnabled
-            ? 'Playing as Guest — you can play full matches right away, but high scores and Daily XP are only saved for signed-in collectors. '
-            : 'Playing as Guest — you can play full matches right away, but high scores are only saved for signed-in collectors. '}
-          <a href={collectionHref} className="font-semibold text-accent-gold underline">
-            Sign in in Collector App
-          </a>
-        </div>
-      )}
 
       {/* Match Grid */}
       {!finished ? (
@@ -784,7 +789,7 @@ export default function CosmicMatch({
           </div>
 
           {isGuest && (
-            <p className="text-[0.8rem] text-muted sm:hidden">
+            <p className="text-[0.8rem] text-muted">
               Guest mode —{' '}
               <a href={collectionHref} className="font-semibold text-accent-gold underline">
                 Sign in in Collector App
@@ -794,6 +799,15 @@ export default function CosmicMatch({
           )}
         </div>
       )}
+
+      <StarDustBurst
+        burstId={starDust.id}
+        variant={starDust.variant}
+        particleCount={starDust.particleCount}
+        spread={starDust.spread}
+        startVelocity={starDust.startVelocity}
+        origin={starDust.origin}
+      />
 
       <GameRulesSheet
         open={rulesOpen}
