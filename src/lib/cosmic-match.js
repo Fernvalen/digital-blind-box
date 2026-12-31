@@ -1,8 +1,8 @@
-export const EXTREME_PAIR_COUNT = 12; // 12 unique pairs across 2 boards (12 tiles each)
-export const EXTREME_BASE_SCORE = 3000;
-export const EXTREME_MIN_BASE_SCORE = 200;
-export const EXTREME_WRONG_MATCH_PENALTY = 85;
-export const EXTREME_BONUS_TIME_LIMIT_SEC = 75;
+export const EXTREME_PAIR_COUNT = 9; // Unique pairs per board across 2 boards (3x3 grid each)
+export const EXTREME_BASE_SCORE = 2250;
+export const EXTREME_MIN_BASE_SCORE = 150;
+export const EXTREME_WRONG_MATCH_PENALTY = 75;
+export const EXTREME_BONUS_TIME_LIMIT_SEC = 60;
 export const EXTREME_TIME_BONUS_PER_SEC = 20;
 export const EXTREME_MAX_SCORE = 5000;
 
@@ -68,7 +68,7 @@ export function buildBoards(
 }
 
 /**
- * Computes Extreme-mode score breakdown for 12 matching pairs across 2 boards.
+ * Computes Extreme-mode score breakdown for matching pairs across 2 boards.
  */
 export function computeExtremeScore(wrongMatches, elapsedSec) {
   const safeWrong = Math.max(0, Number(wrongMatches) || 0);

@@ -132,7 +132,7 @@ export default function CosmicMatch({
     };
   }, [menuOpen]);
 
-  // 3-second pre-game countdown
+  // Pre-game countdown
   useEffect(() => {
     if (phase !== 'countdown') return;
     const timeout = window.setTimeout(() => {
@@ -329,7 +329,9 @@ export default function CosmicMatch({
   const remainingSec = Math.max(0, EXTREME_BONUS_TIME_LIMIT_SEC - elapsedSec);
   const bonusPct = Math.round((remainingSec / EXTREME_BONUS_TIME_LIMIT_SEC) * 100);
   const bonusExpired = phase === 'playing' && remainingSec === 0;
-  const bonusWarning = phase === 'playing' && remainingSec > 0 && remainingSec <= 15;
+  const bonusWarningThresholdSec = Math.round(EXTREME_BONUS_TIME_LIMIT_SEC * 0.25);
+  const bonusWarning =
+    phase === 'playing' && remainingSec > 0 && remainingSec <= bonusWarningThresholdSec;
   const finished = phase === 'finished';
 
   return (
@@ -510,7 +512,7 @@ export default function CosmicMatch({
           >
             <div
               className={[
-                'mx-auto grid max-w-[min(100%,calc((100dvh-184px)*0.75))] grid-cols-3 gap-2 transition-[filter,opacity] duration-200 sm:max-w-[680px] sm:grid-cols-4 sm:gap-3.5',
+                'mx-auto grid max-w-[min(100%,calc((100dvh-184px)*0.75))] grid-cols-3 gap-2 transition-[filter,opacity] duration-200 sm:max-w-[520px] sm:gap-3.5',
                 phase === 'ready' || phase === 'countdown'
                   ? 'pointer-events-none select-none opacity-45 blur-[1.5px]'
                   : ''
@@ -617,7 +619,7 @@ export default function CosmicMatch({
               </div>
             )}
 
-            {/* 3-Second Countdown Overlay */}
+            {/* Pre-Game Countdown Overlay */}
             {phase === 'countdown' && (
               <div
                 className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-bg/50 backdrop-blur-[2px]"

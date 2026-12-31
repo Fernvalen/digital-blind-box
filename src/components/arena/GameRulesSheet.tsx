@@ -62,7 +62,7 @@ export default function GameRulesSheet({
               <span className="pill pill-accent px-2 py-0.5 text-[0.68rem]">Extreme</span>
             </div>
             <p className="mt-0.5 text-[0.82rem] text-muted">
-              Match figurines across two separate 12-tile boards.
+              Match figurines across two separate {pairCount}-tile boards.
             </p>
           </div>
           <button
